@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { signOut } from 'firebase/auth'
 import {
   Folder,
+  FolderPlus,
+  Settings,
   FileText,
   Users,
   Map as MapIcon,
@@ -42,7 +44,7 @@ import {
   type Item,
 } from './domain'
 import { Detail } from './records'
-import { PlanView } from './plan'
+const PlanView = lazy(() => import('./plan').then((m) => ({ default: m.PlanView })))
 
 const libraryKinds = ['note', 'idea', 'folder', 'shortcut', 'file']
 const categoryIcons = { note: FileText, folder: Folder, file: Picture, idea: Lightbulb, shortcut: Link }
@@ -103,9 +105,10 @@ export function Project() {
   const { rows, list, project, nav, create, show, open, save, folder, page } = useApp()
   const current = list.find((i) => i.id === folder)
   const key = 'view-' + project.id + folder
-  const [view, change] = useState(pref(key) || 'Cuadrícula'),
+  const [view, change] = useState(pref(key) || 'Lista'),
     [q, search] = useState(''),
     [filter, set] = useState('Todas'),
+    [tools, options] = useState(false),
     [multi, toggle] = useState(false),
     [picked, choose] = useState<string[]>([])
   const guests = list.filter((i) => i.kind === 'guest'),
@@ -136,27 +139,22 @@ export function Project() {
             {types[kind]}
           </button>
         </div>
-        {people && (
-          <>
-            <div className="trio">
-              {[confirmed, guests.filter((i) => i.status === 'Por confirmar').length, unseated.length].map(
-                (n, i) => (
-                  <div className="card pad" key={i}>
-                    <h2>{n}</h2>
-                    <small>{['Confirmados', 'Por confirmar', 'Sin asiento'][i]}</small>
-                  </div>
-                ),
-              )}
-            </div>
+        {people && !!guests.length && (
+          <div className="guest-filters">
             <Seg
               chips
               values={['Todas', 'Confirmado', 'Por confirmar', 'Sin asiento', 'No asistirá']}
               value={filter}
               set={set}
             />
-          </>
+            <small>
+              {confirmed} confirmados · {unseated.length} sin asiento
+            </small>
+          </div>
         )}
-        <Filter q={q} set={search} hint={people ? 'Buscar invitado' : 'Buscar proveedor'} />
+        {(people ? guests.length : vendors.length) > 0 && (
+          <Filter q={q} set={search} hint={people ? 'Buscar invitado' : 'Buscar proveedor'} />
+        )}
         {people && !!guests.length && (
           <div className="line">
             <small>
@@ -236,9 +234,20 @@ export function Project() {
         ) : (
           <Empty
             icon={people ? Users : Store}
-            title={q ? 'Sin coincidencias' : 'Sin registros'}
-            button={'Agregar ' + types[kind].toLowerCase()}
-            click={() => create(kind)}
+            title={
+              q || filter !== 'Todas'
+                ? 'Sin coincidencias'
+                : people
+                  ? 'Aún no hay invitados'
+                  : 'Aún no hay proveedores'
+            }
+            text={
+              q || filter !== 'Todas'
+                ? 'Prueba con otro filtro.'
+                : people
+                  ? 'Agrega una persona o una familia.'
+                  : 'Guarda un contacto y vincula sus gastos.'
+            }
           />
         )}
         {people && (
@@ -271,14 +280,9 @@ export function Project() {
           : libraryKinds.includes(i.kind) && (i.parent || '') === (current?.id || '')),
     )
     .sort((a, b) => Number(!!b.pin) - Number(!!a.pin) || (a.order || 0) - (b.order || 0) || b.time - a.time)
-  const summary = [
-    confirmed + ' confirmados · ' + guests.length + ' personas',
-    plan?.title || 'Crear primera versión',
-    vendors.length + ' proveedores',
-    list.filter((v) => v.kind === 'event').length + ' actividades',
-    list.filter((v) => v.kind === 'idea').length + ' ideas',
-    list.filter((v) => v.kind === 'task' && !v.done).length + ' pendientes',
-  ]
+  const hasProjectTools = ['Invitados', 'Plano', 'Ideas', 'Proveedores'].some((m) =>
+    project.modules?.includes(m),
+  )
   return (
     <div className="split">
       <div className="content stack">
@@ -294,67 +298,96 @@ export function Project() {
             </button>
           </div>
         ) : (
-          <div className="crumbs">
-            <button onClick={() => nav('Proyecto', '', '')}>{project.title}</button>
-            {path(list, current).map((i) => (
-              <button key={i.id} onClick={() => open(i)}>
-                › &nbsp; {i.title}
-              </button>
-            ))}
-          </div>
+          current && (
+            <div className="crumbs">
+              <button onClick={() => nav('Proyecto', '', '')}>{project.title}</button>
+              {path(list, current)
+                .slice(0, -1)
+                .map((i) => (
+                  <button key={i.id} onClick={() => open(i)}>
+                    › &nbsp;{i.title}
+                  </button>
+                ))}
+            </div>
+          )
         )}
-        <Filter
-          q={q}
-          set={search}
-          hint={'Buscar en ' + (ideas ? 'ideas' : current?.title || project.title)}
-        />
         {!current && !ideas && (
           <>
-            <Head title="Módulos" action="Configurar" click={() => show('Editar', project)} />
-            <div className="card module-list">
-              {modules.map(
-                (m, i) =>
-                  project.modules?.includes(m) && (
-                    <Row
-                      key={m}
-                      icon={[Users, MapIcon, Store, Clock, Lightbulb, CheckCircle][i]}
-                      title={m}
-                      info={summary[i]}
-                      onClick={() => (['Cronograma', 'Tareas'].includes(m) ? nav('Agenda', m) : nav(m, ''))}
-                    />
-                  ),
-              )}
-            </div>
+            {hasProjectTools && (
+              <nav className="project-links" aria-label="Organizar proyecto">
+                {modules.map((m, i) => {
+                  const I = [Users, MapIcon, Store, Clock, Lightbulb, CheckCircle][i]
+                  return (
+                    !['Cronograma', 'Tareas'].includes(m) &&
+                    project.modules?.includes(m) && (
+                      <button key={m} onClick={() => nav(m, '')}>
+                        <span>
+                          <I size={23} />
+                        </span>
+                        {m}
+                      </button>
+                    )
+                  )
+                })}
+              </nav>
+            )}
           </>
         )}
         {ideas ? (
-          <Seg chips values={['Todas', ...decisions]} value={filter} set={set} />
+          <>
+            <Filter q={q} set={search} hint="Buscar en ideas" />
+            <Seg chips values={['Todas', ...decisions]} value={filter} set={set} />
+          </>
         ) : (
           <>
-            <div className="line">
-              <h2>{current?.title || 'Carpetas'}</h2>
-              {current && (
-                <button
-                  className="round"
-                  aria-label="Opciones de carpeta"
-                  onClick={() => show('Detalle', current)}
-                >
-                  <MoreHorizontal />
-                </button>
-              )}
-              <button className="link" onClick={() => create('folder')}>
-                <Plus /> Carpeta
+            <div className="line library-header">
+              <h2 className="grow">{current?.title || 'Notas y archivos'}</h2>
+              <button className="round" aria-label="Nueva carpeta" onClick={() => create('folder')}>
+                <FolderPlus />
+              </button>
+              <button
+                className="round"
+                aria-label="Opciones de carpeta"
+                aria-expanded={tools}
+                onClick={() => options(!tools)}
+              >
+                <MoreHorizontal />
               </button>
             </div>
-            <Seg
-              chips
-              values={['Cuadrícula', 'Lista', 'Galería', 'Tarjetas']}
-              value={view}
-              set={(v) => {
-                pref(key, v)
-                change(v)
-              }}
-            />
+            {tools && (
+              <div className="stack">
+                <Filter q={q} set={search} hint={'Buscar en ' + (current?.title || project.title)} />
+                <Seg
+                  chips
+                  values={['Lista', 'Cuadrícula', 'Galería', 'Tarjetas']}
+                  value={view}
+                  set={(v) => {
+                    pref(key, v)
+                    change(v)
+                  }}
+                />
+                <div className="line wrap">
+                  {current && (
+                    <button className="link" onClick={() => show('Detalle', current)}>
+                      Editar carpeta
+                    </button>
+                  )}
+                  {!!project.modules?.length && (
+                    <button
+                      className="link"
+                      onClick={() => create('shortcut', { link: project.modules?.[0] })}
+                    >
+                      Crear acceso directo
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {!tools && q && (
+              <button className="link" onClick={() => search('')}>
+                Quitar filtro · {q}
+              </button>
+            )}
           </>
         )}
         {items.length ? (
@@ -362,17 +395,15 @@ export function Project() {
         ) : (
           <Empty
             icon={ideas ? Lightbulb : Folder}
-            title={q ? 'Sin resultados' : ideas ? 'Guarden su primera idea' : 'Esta carpeta está vacía'}
-            text={
-              ideas ? 'Compartan referencias y decidan juntos.' : 'Agrega una nota, fotos o un documento.'
-            }
-            button={ideas ? 'Nueva idea' : 'Agregar'}
-            click={() => (ideas ? create('idea') : show('Agregar'))}
+            title={q ? 'Sin resultados' : ideas ? 'Guarden su primera idea' : 'Todavía no hay archivos'}
+            button={q || ideas ? undefined : 'Agregar nota o archivo'}
+            click={() => show('Agregar')}
           />
         )}
-        {!ideas && (
-          <button className="link" onClick={() => create('shortcut', { link: project.modules?.[0] })}>
-            Crear acceso directo
+        {!ideas && !current && (
+          <button className="link configure-project" onClick={() => show('Editar', project)}>
+            <Settings size={17} />
+            Configurar proyecto
           </button>
         )}
       </div>
@@ -405,11 +436,7 @@ export function TaskList({ items, day, all = false }: { items: Item[]; day?: str
   const due = all ? [] : upcoming(items).filter((i) => i.date === day)
   if (!tasks.length && !due.length)
     return (
-      <Empty
-        icon={CheckCircle}
-        title={all ? 'Sin tareas' : 'Nada para hoy'}
-        text="Agrega una tarea con el botón +."
-      />
+      <p className="empty-line">{all ? 'Sin tareas en esta lista.' : 'No hay pendientes para este día.'}</p>
     )
   return (
     <div className="card">
@@ -482,11 +509,12 @@ function Schedule({ items, limited = false }: { items: Item[]; limited?: boolean
 export function Agenda() {
   const { rows, project, list, nav, tab, open, create } = useApp()
   const now = today(project.zone),
-    section = tab || 'Hoy'
+    tabs = ['Hoy', 'Calendario', ...['Tareas', 'Cronograma'].filter((m) => project.modules?.includes(m))],
+    section = tabs.includes(tab) ? tab : 'Hoy'
   const [date, set] = useState(now),
     [filter, choose] = useState('Pendientes'),
     [all, global] = useState(false)
-  const items = all ? rows : list,
+  const items = all ? rows : list.filter((i) => i.kind !== 'task' || project.modules?.includes('Tareas')),
     selected = section === 'Hoy' ? now : date
   const m = new Date(date.slice(0, 7) + '-01T12:00:00Z'),
     month = m.getUTCMonth()
@@ -501,52 +529,48 @@ export function Agenda() {
   }
   const due = upcoming(items),
     tasks = items.filter((i) => i.kind === 'task')
-  const upcomingRows = [
+  const dated = [
     ...due.map((d) => ({ item: d.expense, date: d.date, info: d.title + ' · ' + money(d.amount) })),
     ...tasks
       .filter((t) => !t.done && t.date)
       .map((t) => ({ item: t, date: t.date!, info: t.hour || t.person })),
-  ]
-    .filter((i) => i.date > selected)
-    .sort((a, b) => a.date.localeCompare(b.date))
+  ].sort((a, b) => a.date.localeCompare(b.date))
+  const overdue = dated.filter((i) => i.date < now)
+  const upcomingRows = dated.filter((i) => i.date > selected)
   const day = (
     <>
       <Head
         title={dateText(selected, true)}
-        action="+ Tarea"
+        action={project.modules?.includes('Tareas') ? '+ Tarea' : ''}
         click={() => create('task', { date: selected })}
       />
       <TaskList items={items} day={selected} />
-      <Head title="Próximos días" />
-      <div className="card">
-        {upcomingRows.length ? (
-          upcomingRows
-            .slice(0, 12)
-            .map(({ item, date, info }, i) => (
+      {upcomingRows.length > 0 && (
+        <>
+          <Head title="Próximos días" />
+          <div className="ledger">
+            {upcomingRows.slice(0, 12).map(({ item, date, info }, i) => (
               <Row
                 key={i}
                 title={item.title}
-                info={dateText(date) + ' · ' + info}
+                info={[dateText(date), info].filter(Boolean).join(' · ')}
                 icon={item.kind === 'expense' ? Receipt : Calendar}
                 gold={item.kind === 'expense'}
                 onClick={() => open(item)}
               />
-            ))
-        ) : (
-          <p className="pad">Sin próximos pendientes.</p>
-        )}
-      </div>
+            ))}
+          </div>
+        </>
+      )}
     </>
   )
   return (
     <div className="split">
-      <div className="content stack">
-        <Seg
-          values={['Hoy', 'Calendario', 'Tareas', 'Cronograma']}
-          value={section}
-          set={(v) => nav('Agenda', v)}
-        />
-        {section !== 'Cronograma' && <Toggle label="Todos los proyectos" value={all} set={global} />}
+      <div className="content agenda stack">
+        <Seg values={tabs} value={section} set={(v) => nav('Agenda', v)} />
+        {rows.filter((i) => i.kind === 'project').length > 1 && section !== 'Cronograma' && (
+          <Toggle label="Todos los proyectos" value={all} set={global} />
+        )}
         {section === 'Calendario' && (
           <>
             <div className="line">
@@ -585,7 +609,29 @@ export function Agenda() {
             <div className="mobile">{day}</div>
           </>
         )}
-        {section === 'Hoy' && day}
+        {section === 'Hoy' && (
+          <>
+            {!!overdue.length && (
+              <details className="fold">
+                <summary className="danger">
+                  {overdue.length === 1 ? '1 pendiente vencido' : overdue.length + ' pendientes vencidos'}
+                </summary>
+                <div className="ledger">
+                  {overdue.map(({ item, date, info }, i) => (
+                    <Row
+                      key={i}
+                      title={item.title}
+                      info={[dateText(date), info].filter(Boolean).join(' · ')}
+                      icon={item.kind === 'expense' ? Receipt : Calendar}
+                      onClick={() => open(item)}
+                    />
+                  ))}
+                </div>
+              </details>
+            )}
+            {day}
+          </>
+        )}
         {section === 'Tareas' && (
           <>
             <Seg
@@ -615,8 +661,10 @@ export function Agenda() {
             <h2>{project.title}</h2>
             <p>{dateText(project.date, true)}</p>
           </>
-        ) : (
+        ) : project.modules?.includes('Cronograma') ? (
           <Schedule items={list} />
+        ) : (
+          <Update />
         )}
       </aside>
     </div>
@@ -685,7 +733,9 @@ export function Shared() {
           .map((i) => (
             <div className="card pad" key={i.id}>
               {i.kind === 'plan' && (
-                <PlanView plan={i} guests={rows.filter((g) => g.kind === 'guest')} names={!!s.me?.names} />
+                <Suspense fallback={<p role="status">Abriendo el plano…</p>}>
+                  <PlanView plan={i} guests={rows.filter((g) => g.kind === 'guest')} names={!!s.me?.names} />
+                </Suspense>
               )}
               <Detail item={i} limited />
             </div>

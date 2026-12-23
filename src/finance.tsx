@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import {
-  Wallet,
-  Users,
-  User,
   Plus,
   Receipt,
   Target,
-  ChartNoAxesCombined,
+  ChevronRight,
   Landmark,
   ArrowRightLeft,
+  ChartNoAxesCombined,
+  SlidersHorizontal,
+  ArrowDownLeft,
+  ArrowUpRight,
   PiggyBank,
-  ChevronRight,
 } from 'lucide-react'
-import { Update, useApp, Head, Row, Seg, Empty, Status, Filter, Progress, Field, Select } from './ui'
+import { Update, useApp, Head, Row, Seg, Status, Filter, Progress, Field, Select } from './ui'
 import {
   balances,
   statement,
@@ -22,322 +22,353 @@ import {
   sum,
   today,
   dateText,
-  types,
   isMove,
   upcoming,
   type Item,
 } from './domain'
 import { Detail } from './records'
 
+export const freeLabel = (n: number) => money(Math.abs(n)) + (n < 0 ? ' por redistribuir' : ' libres')
+export function Rings() {
+  return (
+    <svg
+      className="rings"
+      viewBox="0 0 144 115"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.15"
+      aria-hidden="true"
+    >
+      <g transform="rotate(-24 70 56)">
+        <circle cx="55" cy="63" r="30" />
+        <circle cx="55" cy="63" r="26" />
+        <path d="M69 43a30 30 0 1 1 -5 25 M73 45a26 26 0 1 1 -5 21" />
+        <path d="M51 33 41 22l6-7h16l6 7-10 11M41 22h28m-22-7 8 18 8-18M50 22l5-7 5 7" />
+      </g>
+      <path d="M98 5q0 12-9 12 9 0 9 12 0-12 9-12-9 0-9-12ZM22 70q0 8-6 8 6 0 6 8 0-8 6-8-6 0-6-8ZM121 30v10m-5-5h10" />
+    </svg>
+  )
+}
 export function Finance() {
-  const { rows, project, nav, open, show, create, tab } = useApp()
-  const [q, search] = useState(''),
-    [scope, filter] = useState(project.title),
-    [category, cat] = useState(''),
-    [selected, pick] = useState('')
-  const b = balances(rows),
-    goals = rows.filter((i) => i.kind === 'goal'),
-    expenses = rows.filter(
-      (i) => i.kind === 'expense' && (scope === 'Todos los proyectos' || i.project === project.id),
-    )
-  const filtered = expenses.filter(
-    (i) =>
-      (scope !== 'Pendientes' || ((statement(rows, i).remaining ?? 1) > 0 && !i.draft)) &&
-      (!category || (i.category || 'Sin categoría') === category) &&
-      clean(i.title + ' ' + (rows.find((v) => v.id === i.vendor)?.title || '')).includes(clean(q)),
-  )
-  const current = filtered.find((i) => i.id === selected) || filtered[0]
-  const committed = sum(
-    filtered.filter((i) => !i.draft),
-    (i) => i.amount || 0,
-  )
-  const section = tab || 'Resumen'
-  const panel = (
-    <div className="card">
-      <Head title="Fondos · ¿de quién es?" action="Ver detalle" click={() => show('Movimientos')} />
-      {funds.map((f, i) => (
-        <Row
-          key={f}
-          icon={i === 2 ? Users : User}
-          title={f}
-          info={i === 2 ? 'Fondo común' : 'Individual'}
-          end={<b>{money(b.byFund[i])}</b>}
-          onClick={() => show('Movimientos')}
-        />
-      ))}
-    </div>
-  )
-  const locations = (
-    <div className="card">
-      <Head title="Ubicaciones · ¿dónde está?" />
-      {b.locations.size ? (
-        [...b.locations].map(([name, value]) => (
-          <Row
-            key={name}
-            icon={Landmark}
-            title={name}
-            info={<Progress n={value} total={b.total} />}
-            end={<b>{money(value)}</b>}
-          />
-        ))
-      ) : (
-        <p className="pad">Aún sin ubicaciones.</p>
-      )}
-    </div>
-  )
+  const { tab, nav, show, create, rows, project } = useApp()
+  const section = tab || 'Ahorros'
+  const b = balances(rows)
+  const goals = rows.filter((i) => i.kind === 'goal')
+  const [selected, pick] = useState('')
+  const current = rows.find((i) => i.id === selected && i.kind === 'expense')
+  const started = rows.some((i) => isMove(i) && !i.draft)
   return (
     <div className="split">
-      <div className="content finance">
-        <Update />
-        <div className="fin-summary">
-          <button className="savings" onClick={() => show('Movimientos')}>
-            <span>Ahorro total de ambos</span>
-            <span className="amount">{money(b.total)}</span>
-            <small>Rafa + Deyi + Conjunto</small>
-          </button>
-          <div className="desktop">{panel}</div>
-          <div className="desktop">{locations}</div>
-        </div>
-        <div className="finance-tools">
-          <Seg values={['Resumen', 'Metas', 'Gastos']} value={section} set={(t) => nav('Finanzas', t)} />
-          <div className="line desktop">
-            <button className="link" onClick={() => create('saving')}>
-              <PiggyBank />
-              Ahorro
-            </button>
-            <button className="link" onClick={() => create('transfer')}>
-              <ArrowRightLeft />
-              Transferir
-            </button>
-            <button className="link" onClick={() => show('Proyección')}>
-              <ChartNoAxesCombined />
-              Proyección
-            </button>
-          </div>
-        </div>
-        {section === 'Resumen' && (
+      <div className="content finance stack">
+        <Seg values={['Ahorros', 'Gastos', 'Metas']} value={section} set={(v) => nav('Finanzas', v)} />
+        {section === 'Ahorros' && (
           <>
-            <div className="mobile stack">
-              {panel}
-              {locations}
-            </div>
-            <div className="grid2 finance-extra">
-              <button className="btn" onClick={() => create('saving')}>
-                <PiggyBank />
-                Ahorro
+            <section className="balance-cover">
+              <button
+                className={'balance-link' + (money(b.total).length > 10 ? ' long-amount' : '')}
+                onClick={() => show('Movimientos')}
+              >
+                <span>
+                  Ahorro total <ChevronRight size={16} />
+                </span>
+                <b className="amount">{money(b.total)}</b>
               </button>
-              <button className="btn" onClick={() => create('transfer')}>
-                <ArrowRightLeft />
-                Transferir
-              </button>
-            </div>
-            <div className="card pad allocation">
-              <div className="line">
-                <strong>Metas · ¿para qué es?</strong>
-                <button className="link" onClick={() => show('Distribuir ahorro')}>
-                  Distribuir ahorro
-                </button>
-              </div>
-              <Progress n={b.total - b.free} total={b.total} />
-              <div className="line wrap">
-                {goals.map((g) => (
-                  <button key={g.id} onClick={() => nav('Finanzas', 'Metas')}>
-                    {g.title} · {money(g.allocated || 0)}
-                  </button>
+              <Rings />
+              <div className="fund-line">
+                {funds.map((f, i) => (
+                  <div key={f}>
+                    <small>{f}</small>
+                    <strong>{money(b.byFund[i])}</strong>
+                  </div>
                 ))}
-                <b>
-                  {b.free < 0 ? 'Por redistribuir' : 'Libres'} · {money(Math.abs(b.free))}
-                </b>
               </div>
+            </section>
+            <div className="line actions-pair">
+              <button className="primary grow" onClick={() => create(started ? 'saving' : 'opening')}>
+                <Plus />
+                {started ? 'Aportar' : 'Registrar saldo inicial'}
+              </button>
+              {started && (
+                <button className="btn grow" onClick={() => create('transfer')}>
+                  <ArrowRightLeft />
+                  Transferir
+                </button>
+              )}
             </div>
-            <button className="btn finance-extra" onClick={() => show('Proyección')}>
-              <ChartNoAxesCombined />
-              Proyección mensual
-            </button>
+            <section className="ledger">
+              <Row
+                icon={Target}
+                title={goals.length ? freeLabel(b.free) : 'Crear una meta'}
+                info={goals.length ? money(b.total - b.free) + ' en metas' : 'Aparten una parte del ahorro'}
+                onClick={() => (goals.length ? nav('Finanzas', 'Metas') : create('goal'))}
+              />
+              {!!b.locations.size && (
+                <details className="places">
+                  <summary>
+                    <Landmark />
+                    Dónde está el dinero
+                  </summary>
+                  {[...b.locations].map(([name, value]) => (
+                    <Row
+                      key={name}
+                      title={name}
+                      info={<Progress n={value} total={b.total} />}
+                      end={<b>{money(value)}</b>}
+                    />
+                  ))}
+                </details>
+              )}
+              <Row icon={ChartNoAxesCombined} title="Proyección mensual" onClick={() => show('Proyección')} />
+            </section>
+            <section className="under-panel">
+              <Head
+                title="Movimientos"
+                action={started ? 'Ver todos' : ''}
+                click={() => show('Movimientos')}
+              />
+              <MovementList limit={5} />
+            </section>
           </>
         )}
-        {section === 'Metas' ? (
+        {section === 'Gastos' && <Expenses key={project.id} select={pick} selected={current?.id} />}
+        {section === 'Metas' && (
           <>
-            {goals.map((g) => (
-              <Goal key={g.id} x={g} />
-            ))}
-            <div className="card">
-              <Row
-                icon={Wallet}
-                title={b.free < 0 ? 'Por redistribuir' : 'Libres'}
-                end={money(Math.abs(b.free))}
-              />
+            <div className="free-line">
+              <small>{b.free < 0 ? 'Por redistribuir' : 'Disponible para metas'}</small>
+              <b className="amount">{money(Math.abs(b.free))}</b>
+              {!!goals.length && (
+                <button className="link" onClick={() => show('Distribuir ahorro')}>
+                  <SlidersHorizontal size={17} />
+                  Distribuir ahorro
+                </button>
+              )}
             </div>
-            <button className="btn" onClick={() => create('goal')}>
+            <button className="primary" onClick={() => create('goal')}>
               <Plus />
               Nueva meta
             </button>
-            <button className="primary" onClick={() => show('Distribuir ahorro')}>
-              Distribuir ahorro
-            </button>
-          </>
-        ) : (
-          <>
-            <Head title="Gastos" action="+ Gasto o pago" click={() => show('Gasto o pago')} />
-            <div className="expense-filters">
-              <Filter q={q} set={search} hint="Buscar gasto o proveedor" />
-              <Seg
-                chips
-                values={[project.title, 'Todos los proyectos', 'Pendientes']}
-                value={scope}
-                set={filter}
-              />
-              <Select
-                label="Categoría"
-                value={category}
-                set={cat}
-                values={[...new Set(expenses.map((i) => i.category || 'Sin categoría'))]}
-                none="Todas"
-              />
-            </div>
-            <div className="line wrap">
-              <small>
-                {filtered.length} gastos · {filtered.filter((i) => i.draft).length} borradores ·{' '}
-                {filtered.filter((i) => !i.draft && i.amount == null).length} sin monto
-              </small>
-              <small>Comprometido {money(committed)}</small>
-            </div>
-            {scope !== 'Todos los proyectos' && project.amount != null && (
-              <div className="notice">
-                Presupuesto restante{' '}
-                {money(
-                  project.amount -
-                    sum(
-                      expenses.filter((i) => !i.draft),
-                      (i) => i.amount || 0,
-                    ),
-                )}
-              </div>
-            )}
-            {filtered.length ? (
-              <>
-                <div className="card table-desktop">
-                  <div className="expense-table header-row">
-                    {['Concepto', 'Categoría', 'Total', 'Pagado', 'Pendiente', 'Estado'].map((v) => (
-                      <span key={v}>{v}</span>
-                    ))}
-                  </div>
-                  {filtered.map((i) => {
-                    const a = statement(rows, i)
-                    return (
-                      <button
-                        key={i.id}
-                        className={'expense-table ' + (i.id === current?.id ? 'chosen' : '')}
-                        onClick={() => pick(i.id)}
-                      >
-                        <strong>{i.title}</strong>
-                        <small>{i.category || 'Sin categoría'}</small>
-                        <span>{money(i.amount)}</span>
-                        <span>{money(a.paid)}</span>
-                        <span>{money(a.remaining)}</span>
-                        <span>
-                          <Status value={a.status} />
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-                <div className="card table-mobile">
-                  {filtered.map((i) => {
-                    const a = statement(rows, i)
-                    return (
-                      <Row
-                        key={i.id}
-                        icon={Receipt}
-                        title={i.title}
-                        info={
-                          <>
-                            {i.category || 'Sin categoría'} · {money(a.paid)} de {money(i.amount)}
-                            <Progress n={a.paid} total={i.amount} />
-                          </>
-                        }
-                        end={
-                          <span className="right">
-                            <b>{money(a.remaining)}</b>
-                            <Status value={a.status} />
-                          </span>
-                        }
-                        onClick={() => (matchMedia('(min-width:1180px)').matches ? pick(i.id) : open(i))}
-                      />
-                    )
-                  })}
-                </div>
-              </>
+            {goals.length ? (
+              goals.map((g) => <Goal key={g.id} x={g} />)
             ) : (
-              <Empty
-                icon={Receipt}
-                title="Sin gastos"
-                text="Registra una compra, un contrato o un comprobante."
-                button="Agregar gasto"
-                click={() => show('Gasto o pago')}
-              />
+              <div className="quiet">
+                <Target size={30} />
+                <h2>¿Para qué ahorramos?</h2>
+                <p>Elijan un objetivo y cuánto apartar hoy. Podrán ajustarlo cuando quieran.</p>
+              </div>
             )}
           </>
         )}
+        <Update />
       </div>
       <aside className="pane desktop">
-        {current && section !== 'Metas' ? (
+        {current && section === 'Gastos' ? (
           <Detail item={current} key={current.id} />
         ) : (
           <>
-            <h2>Movimientos recientes</h2>
-            <MovementList limit={7} />
-            <button className="btn wide" onClick={() => show('Movimientos')}>
-              Ver movimientos
-            </button>
+            <Head title="Movimientos" action="Ver todos" click={() => show('Movimientos')} />
+            <MovementList limit={9} />
           </>
         )}
       </aside>
     </div>
   )
 }
-function Goal({ x }: { x: Item }) {
-  const { rows, open, project } = useApp()
-  const [calc, toggle] = useState(false),
-    [m, months] = useState('1')
-  const amount = x.allocated || 0,
-    missing = Math.max(0, (x.amount || 0) - amount),
-    paid = sum(
-      rows.filter((i) => i.kind === 'payment' && i.goal === x.id && !i.draft),
-      (i) => i.amount || 0,
+
+function Expenses({ select, selected }: { select: (id: string) => void; selected?: string }) {
+  const { rows, project, open, create, show } = useApp()
+  const [q, search] = useState(''),
+    [category, cat] = useState(''),
+    [filter, setFilter] = useState('Todos'),
+    [all, setAll] = useState(false),
+    [tools, toggle] = useState(false)
+  const projects = rows.filter((i) => i.kind === 'project')
+  const expenses = rows.filter((i) => i.kind === 'expense' && (all || i.project === project.id))
+  const active = expenses.filter((i) => !i.draft)
+  const committed = sum(active, (i) => i.amount || 0)
+  const remaining = sum(active, (i) => statement(rows, i).remaining || 0)
+  const noAmount = active.filter((i) => i.amount == null).length
+  const filters = Boolean(q || category || all || filter !== 'Todos')
+  function change(f: () => void) {
+    select('')
+    f()
+  }
+  const filtered = expenses
+    .map((item) => ({
+      item,
+      stat: statement(rows, item),
+      vendor: rows.find((v) => v.id === item.vendor)?.title,
+      goal: rows.find((v) => v.id === item.goal)?.title,
+    }))
+    .filter(
+      ({ item: i, stat, vendor, goal }) =>
+        (filter === 'Todos' ||
+          (filter === 'Borradores'
+            ? i.draft
+            : filter === 'Pagados'
+              ? stat.status === 'Pagado'
+              : !i.draft && (stat.remaining ?? 1) > 0)) &&
+        (!category || (i.category || 'Sin categoría') === category) &&
+        clean([i.title, i.category, goal, vendor].join(' ')).includes(clean(q.trim())),
+    )
+    .sort(
+      (a, b) =>
+        (a.stat.pending[0]?.date || 'z').localeCompare(b.stat.pending[0]?.date || 'z') ||
+        b.item.time - a.item.time,
     )
   return (
-    <div className="card pad stack">
-      <button className="line" onClick={() => open(x)}>
-        <h2>{x.title}</h2>
-        <ChevronRight />
+    <>
+      <div className="expense-total">
+        <small>Por pagar · {all ? 'Todos los proyectos' : project.title}</small>
+        <b className="amount">{money(remaining)}</b>
+        <small>
+          {money(committed)} comprometidos{noAmount > 0 && ' · ' + noAmount + ' sin monto'}
+        </small>
+        {!all && project.amount != null && (
+          <small>Presupuesto restante · {money(project.amount - committed)}</small>
+        )}
+      </div>
+      <div className="line">
+        <button className="primary grow" onClick={() => create('expense')}>
+          <Plus />
+          Nuevo gasto
+        </button>
+        {(expenses.length > 0 || projects.length > 1) && (
+          <button className="btn" aria-expanded={tools} onClick={() => toggle(!tools)}>
+            <SlidersHorizontal size={17} />
+            Filtros{filters ? ' ·' : ''}
+          </button>
+        )}
+      </div>
+      {tools && (
+        <div className="stack">
+          <Filter q={q} set={(v) => change(() => search(v))} hint="Gasto, proveedor o meta" />
+          <div className="grid2">
+            <Select
+              label="Estado"
+              value={filter}
+              set={(v) => change(() => setFilter(v))}
+              values={['Todos', 'Pendientes', 'Pagados', 'Borradores']}
+            />
+            <Select
+              label="Categoría"
+              value={category}
+              set={(v) => change(() => cat(v))}
+              values={[...new Set(expenses.map((i) => i.category || 'Sin categoría'))]}
+              none="Todas"
+            />
+          </div>
+          {projects.length > 1 && (
+            <label className="toggle">
+              <input
+                type="checkbox"
+                checked={all}
+                onChange={() =>
+                  change(() => {
+                    setAll(!all)
+                    cat('')
+                  })
+                }
+              />
+              Todos los proyectos
+            </label>
+          )}
+        </div>
+      )}
+      {filters && (
+        <button
+          className="link"
+          onClick={() =>
+            change(() => {
+              setAll(false)
+              search('')
+              cat('')
+              setFilter('Todos')
+            })
+          }
+        >
+          Quitar filtros · {filtered.length} resultados
+        </button>
+      )}
+      {filtered.length ? (
+        <div className="ledger expenses">
+          {filtered.map(({ item: i, stat: a, vendor, goal }) => (
+            <button
+              className={'entry line ' + (i.id === selected ? 'selected' : '')}
+              key={i.id}
+              onClick={() => (matchMedia('(min-width:1180px)').matches ? select(i.id) : open(i))}
+            >
+              <span className="grow">
+                <strong>{i.title}</strong>
+                <small>
+                  {[vendor || i.category, goal, all && projects.find((p) => p.id === i.project)?.title]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
+                <small>
+                  {a.pending.length
+                    ? 'Vence ' + dateText(a.pending[0].date)
+                    : a.paid && a.remaining !== 0
+                      ? 'Pagado ' + money(a.paid)
+                      : ''}
+                </small>
+                {a.paid > 0 && a.remaining !== 0 && <Progress n={a.paid} total={i.amount} />}
+              </span>
+              <span className="right">
+                <b>{money(i.draft ? i.amount : a.recover || a.remaining || i.amount)}</b>
+                <Status value={a.status} />
+              </span>
+              <ChevronRight size={16} />
+            </button>
+          ))}
+        </div>
+      ) : !filters ? (
+        <div className="quiet">
+          <Receipt size={30} />
+          <h2>Aún no hay gastos</h2>
+          <p>Registra un pago o anota cuánto falta pagar y cuándo vence.</p>
+          {project.amount == null && (
+            <button className="link" onClick={() => show('Editar', project)}>
+              Definir presupuesto
+            </button>
+          )}
+        </div>
+      ) : (
+        <p>Sin resultados.</p>
+      )}
+    </>
+  )
+}
+
+function Goal({ x }: { x: Item }) {
+  const { open, create } = useApp()
+  const n = x.allocated || 0
+  return (
+    <article className="goal">
+      <button className="wide" onClick={() => open(x)}>
+        <span className="line">
+          <h2>{x.title}</h2>
+          <ChevronRight size={18} />
+        </span>
+        <span className="line">
+          <strong>
+            {money(n)} de {money(x.amount)}
+          </strong>
+          {!!x.amount && <b>{Math.round((n * 100) / x.amount)}%</b>}
+        </span>
+        <Progress n={n} total={x.amount} />
+        {x.date && <small>{dateText(x.date)}</small>}
       </button>
       <div className="line">
-        <b>{money(amount)} destinados</b>
-        <Status value={'Objetivo ' + money(x.amount)} />
+        <button className="link" onClick={() => create('saving', { goal: x.id, project: x.project })}>
+          <PiggyBank size={18} />
+          Aportar
+        </button>
+        <button className="link" onClick={() => create('expense', { goal: x.id, project: x.project })}>
+          <Plus size={18} />
+          Gasto
+        </button>
       </div>
-      <Progress n={amount} total={x.amount} />
-      <small>
-        {dateText(x.date)} · Pagos acumulados {money(paid)}
-      </small>
-      <button className="btn" onClick={() => toggle(!calc)}>
-        <Target />
-        Calcular ahorro mensual
-      </button>
-      {calc && (
-        <>
-          {!x.date || x.date >= today(project.zone) ? (
-            <>
-              <Field label="Meses de aportación" value={m} set={months} type="number" min={1} />
-              <b>{money(Math.ceil(missing / Math.max(1, Number(m))))} al mes</b>
-            </>
-          ) : (
-            <b>Faltan {money(missing)}</b>
-          )}
-          <small>Para cubrir el gasto faltan {money(Math.max(0, missing - paid))}</small>
-        </>
-      )}
-    </div>
+    </article>
   )
 }
 function MovementList({ limit }: { limit?: number }) {
@@ -351,9 +382,15 @@ function MovementList({ limit }: { limit?: number }) {
       {items.map((i) => (
         <Row
           key={i.id}
+          icon={i.kind === 'transfer' ? ArrowRightLeft : i.kind === 'payment' ? ArrowUpRight : ArrowDownLeft}
           title={i.title}
-          info={types[i.kind] + ' · ' + (i.draft ? 'Borrador' : dateText(i.date))}
-          end={money(i.amount)}
+          info={[i.parts?.[0]?.fund, i.draft ? 'Borrador' : dateText(i.date)].filter(Boolean).join(' · ')}
+          end={
+            <b>
+              {!i.draft && !i.prior && i.kind !== 'transfer' && (i.kind === 'payment' ? '−' : '+')}
+              {money(i.amount)}
+            </b>
+          }
           onClick={() => open(i)}
         />
       ))}
@@ -449,6 +486,7 @@ export function MoneyModal() {
     values[g.id] == null
       ? g.allocated || 0
       : Math.round(Number(values[g.id]) * (method === 'Monto' ? 100 : b.total / 100))
+  const free = b.total - sum(goals, allocated)
   return (
     <div className="stack">
       <p>Total {money(b.total)}. Los porcentajes se convierten a montos al guardar.</p>
@@ -478,11 +516,13 @@ export function MoneyModal() {
           <b>{money(allocated(g))}</b>
         </div>
       ))}
-      <div className="notice">Libres {money(b.total - sum(goals, allocated))}</div>
+      <div className={free < 0 ? 'error' : 'notice'}>
+        {free < 0 ? 'Reduce la asignación en ' + money(-free) : freeLabel(free)}
+      </div>
       {goals.length ? (
         <button
           className="primary"
-          disabled={busy}
+          disabled={busy || free < 0 || !Number.isSafeInteger(free) || goals.some((g) => allocated(g) < 0)}
           onClick={() => save(goals.map((g) => ({ ...g, allocated: allocated(g) })))}
         >
           Guardar distribución

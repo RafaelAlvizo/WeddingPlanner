@@ -2,6 +2,13 @@
 
 Aplicación privada de planeación para dos personas. Incluye proyectos, finanzas en MXN, carpetas, comprobantes, ideas, agenda, proveedores, invitados, planos 2D y exportaciones. La primera cuenta abre un espacio vacío con el proyecto Boda.
 
+## Uso en el celular
+
+- **Inicio** muestra el ahorro de ambos, los pagos y las tareas próximas. Toca el nombre del proyecto para cambiarlo. El botón central **+** ofrece las acciones de la sección actual y agrupa el resto en **Más opciones**.
+- **Finanzas → Metas** permite definir el objetivo y apartar parte del saldo al crear la meta. Después, en **Aportar**, elige **Nuevo ahorro** para ingresar dinero o **Del saldo** para destinar dinero que ya tenían. Solo la primera opción aumenta el total.
+- **Finanzas → Gastos** permite registrar un pendiente, un pago completo, un anticipo o un borrador. En **Meta y proveedor** puedes elegir o crear los registros relacionados. Para abonar a un gasto que ya existe, abre su ficha y toca **Agregar pago**.
+- **Proyecto** reúne invitados, plano, proveedores, ideas, notas y archivos. **Agenda** concentra tareas, vencimientos, calendario y cronograma. Al abrir fichas relacionadas, la flecha vuelve al registro anterior y la cruz cierra la consulta.
+
 ## Publicar desde Vercel
 
 1. Importa este repositorio y selecciona la rama `main` y el directorio raíz. Usa el preajuste Vite, Node.js 24 y el comando `npm run build`. Se genera `dist` y la función de Node de `api/planner.ts`. La app necesita ambos.

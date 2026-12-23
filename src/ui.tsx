@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  ArrowLeft,
   ChevronRight,
   X,
   Plus,
@@ -18,7 +19,6 @@ import { uid, type Asset, type Item, type Space, type Kind } from './domain'
 import type { RequestData } from '../server/commands'
 export type Modal =
   | 'Agregar'
-  | 'Gasto o pago'
   | 'Proyectos'
   | 'Perfil'
   | 'Ajustes'
@@ -47,6 +47,7 @@ export type Context = {
   target?: Item
   nav: (page: string, tab?: string, folder?: string, project?: string) => void
   show: (m: Modal, item?: Item) => void
+  back?: () => void
   open: (item: Item) => void
   create: (kind: Kind, extra?: Partial<Item>) => void
   save: (items: Item[], close?: boolean, op?: string) => Promise<boolean>
@@ -147,7 +148,17 @@ export function Empty({
     </div>
   )
 }
-export function Sheet({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+export function Sheet({
+  title,
+  children,
+  close,
+  back,
+}: {
+  title: string
+  children: ReactNode
+  close: () => void
+  back?: () => void
+}) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current!
@@ -157,9 +168,10 @@ export function Sheet({ title, children, close }: { title: string; children: Rea
   return (
     <dialog
       ref={ref}
+      aria-label={title}
       onCancel={(e) => {
         e.preventDefault()
-        close()
+        ;(back || close)()
       }}
       onClick={(e) => {
         if (e.target === ref.current) close()
@@ -167,7 +179,12 @@ export function Sheet({ title, children, close }: { title: string; children: Rea
     >
       <section>
         <div className="line sheet-head">
-          <h2>{title}</h2>
+          {back && (
+            <button className="round" aria-label="Volver" onClick={back}>
+              <ArrowLeft />
+            </button>
+          )}
+          <h2 className="grow">{title}</h2>
           <button className="round" aria-label="Cerrar" onClick={close}>
             <X />
           </button>

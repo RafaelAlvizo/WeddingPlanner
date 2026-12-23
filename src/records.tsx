@@ -14,6 +14,9 @@ import {
   Calendar,
   Users,
   Map,
+  Target,
+  ArrowRight,
+  PiggyBank,
 } from 'lucide-react'
 import {
   cents,
@@ -115,7 +118,7 @@ function Rich({ value, change }: { value?: string; change: (s: string) => void }
 }
 const decimal = (n?: number | null) => (n == null ? '' : String(n / 100))
 export function Editor({ item }: { item: Item }) {
-  const { rows, save, busy, project, error, refresh } = useApp()
+  const { rows, save, busy, project, error, refresh, create } = useApp()
   const [x, set] = useState(() => structuredClone(item)),
     k = x.kind
   const [amount, amountSet] = useState(decimal(x.amount)),
@@ -124,24 +127,47 @@ export function Editor({ item }: { item: Item }) {
     [pending, setPending] = useState(false),
     [issue, warn] = useState(''),
     [extra, companions] = useState<string[]>([])
+  const linkedGoal =
+    k === 'saving' && !item.rev ? rows.find((g) => g.kind === 'goal' && g.id === item.goal) : undefined
+  const [fromBalance, selectSource] = useState(false)
+  const [locating, showLocation] = useState(false)
+  const [partial, setPartial] = useState(false)
+  const [reserved, setReserved] = useState(decimal(x.allocated))
+  const [newGoal, nameGoal] = useState('')
+  const [newVendor, nameVendor] = useState('')
+  const [newTarget, setTarget] = useState('')
+  const [goalId] = useState(uid)
+  const [vendorId] = useState(uid)
   const [dues, schedule] = useState((x.dues || []).map((d) => ({ ...d, value: decimal(d.amount) })))
   const immediate = k === 'expense' && x.status === 'paid',
     payment = k === 'payment' || immediate,
     split = payment || k === 'refund',
     movement = isMove(x) || immediate
+  const b = balances(rows)
+  const availableAt = (fund: string) =>
+    [...b.buckets]
+      .filter(([key, value]) => key.startsWith(fund + ' · ') && value > 0)
+      .map(([key]) => key.slice(fund.length + 3))
+  function locationFor(fund: string) {
+    const locations = availableAt(fund)
+    return locations.length === 1 ? locations[0] : 'Sin especificar'
+  }
+  const commonFund = pref('fund') || 'Rafa'
   const [parts, divide] = useState(() =>
-    (x.parts?.length
-      ? x.parts
-      : [{ fund: pref('fund') || 'Rafa', location: 'Sin especificar', amount: 0 }]
-    ).map((p) => ({ ...p, value: decimal(Math.abs(p.amount)) })),
+    (x.parts?.length ? x.parts : [{ fund: commonFund, location: locationFor(commonFund), amount: 0 }]).map(
+      (p) => ({ ...p, value: decimal(Math.abs(p.amount)) }),
+    ),
   )
   const [destination, dest] = useState(
-    x.parts?.[1] || { fund: 'Conjunto', location: 'Sin especificar', amount: 0 },
+    x.parts?.[1] || {
+      fund: commonFund === 'Conjunto' ? 'Rafa' : 'Conjunto',
+      location: 'Sin especificar',
+      amount: 0,
+    },
   )
   const [op] = useState(uid),
     [paymentId] = useState(uid)
-  const list = rows.filter((i) => i.project === x.project),
-    b = balances(rows)
+  const list = rows.filter((i) => i.project === x.project)
   const vendors = list.filter((i) => i.kind === 'vendor'),
     goals = rows.filter((i) => i.kind === 'goal')
   const patch = (v: Partial<Item>) => set((p) => ({ ...p, ...v }))
@@ -193,14 +219,59 @@ export function Editor({ item }: { item: Item }) {
       set={amountSet}
     />
   )
-  const vendor = choose('vendor', 'Proveedor', vendors, 'Sin proveedor')
+  const vendor = (
+    <>
+      <Select
+        label="Proveedor"
+        value={x.vendor}
+        set={(v) => patch({ vendor: v })}
+        values={[...vendors, { id: vendorId, title: '+ Nuevo proveedor' }]}
+        none="Sin proveedor"
+      />
+      {x.vendor === vendorId && <Field label="Nombre del proveedor" value={newVendor} set={nameVendor} />}
+    </>
+  )
   const dates = (
     <div className="grid2">
       {field('date', 'Fecha', 'date')}
       {field('hour', 'Hora', 'time')}
     </div>
   )
-  const goal = choose('goal', 'Meta', goals, 'Libres')
+  const goal = (
+    <>
+      <Select
+        label="Meta"
+        value={x.goal}
+        set={(v) => patch({ goal: v })}
+        values={[
+          ...goals.map((g) => ({ id: g.id, title: g.title + ' · ' + money(g.allocated || 0) })),
+          { id: goalId, title: '+ Nueva meta' },
+        ]}
+        none="Sin meta"
+      />
+      {x.goal === goalId && (
+        <>
+          <Field label="Nombre de la meta" value={newGoal} set={nameGoal} />
+          <Field type="money" label="Objetivo (MXN)" value={newTarget} set={setTarget} />
+        </>
+      )}
+    </>
+  )
+  const linkedTask = choose(
+    'related',
+    'Vincular a',
+    list
+      .filter((i) => i.id !== x.id && !['project', 'shortcut', 'vendor'].includes(i.kind))
+      .map((i) => ({ ...i, title: types[i.kind] + ' · ' + i.title })),
+    'Sin vínculo',
+  )
+  const paymentOptions = list.filter(
+    (i) => i.kind === 'expense' && !i.cancelled && (i.draft || (statement(rows, i).remaining ?? 1) > 0),
+  )
+  const contract = list.find((i) => i.id === x.expense)
+  const goalAvailable = b.free + (item.allocated || 0)
+  const desired = Math.round((Number(reserved.replace(/[$,\s]/g, '')) || 0) * 100)
+  const previewAvailable = goalAvailable - desired
   const people = choose('person', 'Asignar a', ['Sin asignar', 'Rafa', 'Deyi', 'Ambos'])
   const notes = (
     <label>
@@ -221,51 +292,104 @@ export function Editor({ item }: { item: Item }) {
         .map((p) => p.title)
         .join(' / '),
     }))
-  const base = Number((immediate ? paid : amount).replace(/,/g, '')) || 0
+  const numberOf = (v: string) => Number(v.replace(/[$,\s]/g, '')) || 0
+  const base = numberOf(immediate ? paid : amount)
+  const left = Math.round(base * 100) - sum(parts, (p) => Math.round(numberOf(p.value) * 100))
+  const incomplete =
+    movement &&
+    (!base || (split && parts.length > 1 && (left !== 0 || parts.some((p) => !numberOf(p.value)))))
+  const projected =
+    b.total -
+    (x.rev ? sum(item.draft || item.prior ? [] : item.parts || [], (p) => p.amount) : 0) +
+    (k === 'transfer' || x.prior ? 0 : Math.round(base * 100) * (payment ? -1 : 1))
   function part(index: number, v: Partial<Part & { value: string }>) {
     divide((prev) => prev.map((p, i) => (i === index ? { ...p, ...v } : p)))
   }
   function source(p: Part, i: number, isDest = false) {
     const setPart = (v: Partial<Part>) => (isDest ? dest({ ...p, ...v }) : part(i, v))
+    const place = p.location || 'Sin especificar'
+    const current = b.buckets.get(p.fund + ' · ' + place) || 0
+    const splitPart = split && parts.length > 1
+    const editableLocation =
+      locating ||
+      splitPart ||
+      k === 'transfer' ||
+      !!item.parts?.length ||
+      availableAt(p.fund).some((l) => l !== 'Sin especificar')
+    const locationInput = (
+      <label className="grow">
+        Ubicación
+        <input
+          list="places"
+          placeholder="Sin especificar"
+          value={place === 'Sin especificar' ? '' : place}
+          onChange={(e) => setPart({ location: e.target.value || 'Sin especificar' })}
+        />
+      </label>
+    )
     return (
-      <div key={i} className="box stack">
+      <div key={i} className="source">
         <div className="line">
           <strong>
-            {isDest
-              ? 'Hacia'
-              : k === 'transfer'
-                ? 'Desde'
-                : k === 'saving' || k === 'opening' || k === 'refund'
-                  ? 'Fondo de destino'
-                  : 'Fondo de origen'}
+            {isDest ? 'Hacia' : k === 'transfer' ? 'Desde' : payment ? 'Pagar desde' : 'Guardar en'}
           </strong>
+          {!isDest && <small>Saldo {money(current)}</small>}
           {i > 0 && !isDest && (
-            <button type="button" className="round" onClick={() => divide(parts.filter((_, j) => j !== i))}>
+            <button
+              type="button"
+              className="round"
+              aria-label="Quitar fondo"
+              onClick={() => divide(parts.filter((_, j) => j !== i))}
+            >
               <X />
             </button>
           )}
         </div>
-        <Seg values={funds} value={p.fund} set={(fund) => setPart({ fund })} chips />
-        <div className="line">
-          <label className="grow">
-            Ubicación
-            <input
-              list="places"
-              placeholder="Sin especificar"
-              value={p.location === 'Sin especificar' ? '' : p.location}
-              onChange={(e) => setPart({ location: e.target.value || 'Sin especificar' })}
-            />
-          </label>
-          {split && parts.length > 1 && (
-            <Field
-              label="Parte (MXN)"
-              type="money"
-              value={parts[i].value}
-              set={(value) => part(i, { value })}
-            />
-          )}
-        </div>
-        <small>Saldo {money(b.buckets.get(p.fund + ' · ' + p.location) || 0)}</small>
+        <Seg
+          values={funds}
+          value={p.fund}
+          set={(fund) => {
+            setPart({ fund, location: locationFor(fund) })
+            if (!i && !isDest && x.person === p.fund) patch({ person: fund })
+          }}
+        />
+        {editableLocation ? (
+          <div className="line">
+            {locationInput}
+            {splitPart && (
+              <Field
+                label="Parte (MXN)"
+                type="money"
+                value={parts[i].value}
+                set={(value) => part(i, { value })}
+              />
+            )}
+          </div>
+        ) : null}
+        {(!editableLocation || (split && !i)) && (
+          <div className="line wrap split-funds">
+            {!editableLocation && (
+              <button type="button" className="link" onClick={() => showLocation(true)}>
+                Indicar ubicación
+              </button>
+            )}
+            {split && !i && (
+              <button
+                type="button"
+                className="link"
+                onClick={() =>
+                  divide([
+                    ...parts,
+                    { fund: 'Conjunto', location: locationFor('Conjunto'), amount: 0, value: '' },
+                  ])
+                }
+              >
+                <Plus size={16} />
+                Dividir entre fondos
+              </button>
+            )}
+          </div>
+        )}
       </div>
     )
   }
@@ -273,8 +397,14 @@ export function Editor({ item }: { item: Item }) {
     e.preventDefault()
     warn('')
     try {
-      const value = cents(amount),
+      const value = immediate && !partial ? cents(paid) : cents(amount),
         amountPaid = immediate ? cents(paid) : value
+      if (fromBalance && linkedGoal) {
+        check(value && value > 0, 'Escribe cuánto quieres apartar.')
+        check(value <= b.free, 'Puedes apartar hasta ' + money(Math.max(b.free, 0)) + '.')
+        await save([{ ...linkedGoal, allocated: (linkedGoal.allocated || 0) + value }], true, op)
+        return
+      }
       const data = { ...x, amount: value }
       if (copy) {
         data.id = uid()
@@ -292,7 +422,30 @@ export function Editor({ item }: { item: Item }) {
         data.draft = !!x.draft || forceDraft
         data.status = ''
       }
+      if (k === 'goal') {
+        check(x.title.trim(), 'Escribe un nombre para la meta.')
+        data.allocated = cents(reserved) || 0
+        check(
+          data.allocated === (item.allocated || 0) || data.allocated <= goalAvailable,
+          'Puedes apartar hasta ' + money(Math.max(0, goalAvailable)) + '.',
+        )
+      }
       const items: Item[] = [data]
+      if (x.vendor === vendorId) {
+        check(newVendor.trim(), 'Escribe el nombre del proveedor.')
+        items.unshift(blank('vendor', x.project, { id: vendorId, title: newVendor.trim() }))
+      }
+      if (x.goal === goalId) {
+        check(newGoal.trim(), 'Escribe el nombre de la meta.')
+        items.unshift(
+          blank('goal', x.project, {
+            id: goalId,
+            title: newGoal.trim(),
+            amount: cents(newTarget),
+            allocated: 0,
+          }),
+        )
+      }
       if (movement) {
         const target = immediate
           ? blank('payment', x.project, {
@@ -307,23 +460,32 @@ export function Editor({ item }: { item: Item }) {
               prior: x.prior,
             })
           : data
+        if (!target.title.trim() && !payment) {
+          target.title =
+            k === 'transfer' ? parts[0].fund + ' → ' + destination.fund : types[k] + ' · ' + parts[0].fund
+        }
         target.amount = amountPaid
         target.date ||= today(project.zone)
-        target.parts = parts
-          .slice(0, split ? parts.length : 1)
-          .map((p) => ({
-            fund: p.fund,
-            location: p.location.trim() || 'Sin especificar',
-            amount:
-              (payment || k === 'transfer' ? -1 : 1) *
-              ((parts.length > 1 && split ? cents(p.value) : amountPaid) || 0),
-          }))
+        target.parts = parts.slice(0, split ? parts.length : 1).map((p) => ({
+          fund: p.fund,
+          location: p.location.trim() || 'Sin especificar',
+          amount:
+            (payment || k === 'transfer' ? -1 : 1) *
+            ((parts.length > 1 && split ? cents(p.value) : amountPaid) || 0),
+        }))
         if (k === 'transfer') target.parts.push({ ...destination, amount: amountPaid || 0 })
         target.draft =
           forceDraft ||
           !amountPaid ||
           target.parts.some((p) => !p.amount) ||
           (split && sum(target.parts, (p) => Math.abs(p.amount)) !== amountPaid)
+        if (k === 'saving' && x.goal && !target.draft) {
+          const targetGoal = items.find((i) => i.id === x.goal) || goals.find((i) => i.id === x.goal)
+          check(targetGoal, 'Elige una meta disponible.')
+          const allocated = (targetGoal.allocated || 0) + (amountPaid || 0)
+          if (targetGoal.id === goalId) targetGoal.allocated = allocated
+          else items.push({ ...targetGoal, allocated })
+        }
         if (immediate) {
           data.draft = target.draft
           data.files = target.draft ? x.files : []
@@ -350,341 +512,541 @@ export function Editor({ item }: { item: Item }) {
     }
   }
   return (
-    <form className="stack" onSubmit={submit}>
-      {k !== 'project' && !x.expense && !x.rev && (
-        <div className="context-bar">
-          <small>Se guardará en</small>
-          <select
-            aria-label="Proyecto"
-            value={x.project}
-            onChange={(e) => patch({ project: e.target.value, parent: '', vendor: '', related: '' })}
-          >
-            {rows
-              .filter((i) => i.kind === 'project')
-              .map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.title}
-                </option>
-              ))}
-          </select>
-        </div>
-      )}
-      {immediate && <Field label="Importe pagado (MXN)" type="money" value={paid} set={pay} />}
-      {isMove(x) && moneyField}
-      {k === 'expense' && x.draft && attachments}
-      {!['saving', 'opening', 'transfer', 'refund', 'payment', 'file'].includes(k) &&
-        field(
-          'title',
-          k === 'expense' ? 'Concepto' : k === 'guest' || k === 'vendor' ? 'Nombre' : 'Título',
-          'text',
-          k === 'guest' ? 'Nombre opcional' : k === 'expense' ? 'Ticket sin nombre' : types[k],
-        )}
-      {k === 'project' && (
+    <form className={'stack editor' + (k === 'expense' ? ' expense-editor' : '')} onSubmit={submit}>
+      {linkedGoal && (
         <>
-          {field('date', 'Fecha del evento', 'date')}
-          {moneyField}
-          {field('zone', 'Zona horaria')}
-          <strong>Módulos activos</strong>
-          <div className="grid2">
-            {modules.map((m) => (
-              <Toggle
-                key={m}
-                label={m}
-                value={x.modules?.includes(m)}
-                set={(v) =>
-                  patch({ modules: v ? [...(x.modules || []), m] : x.modules?.filter((n) => n !== m) })
-                }
-              />
-            ))}
-          </div>
-          {x.rev > 0 && (
-            <>
-              {toggle('archived', 'Archivar proyecto')}
-              {x.archived && <small>Los pendientes se conservarán en Finanzas y Agenda globales.</small>}
-            </>
-          )}
+          <strong>{linkedGoal.title}</strong>
+          <Seg
+            values={['Nuevo ahorro', 'Del saldo']}
+            value={fromBalance ? 'Del saldo' : 'Nuevo ahorro'}
+            set={(v) => selectSource(v === 'Del saldo')}
+          />
+          <small>
+            {fromBalance
+              ? 'Disponibles para apartar · ' + money(Math.max(0, b.free))
+              : 'Suma dinero nuevo al ahorro y a esta meta.'}
+          </small>
         </>
       )}
-      {k === 'expense' && x.draft && !immediate && (
-        <button type="button" className="btn" onClick={() => patch({ draft: false })}>
-          Completar como gasto pendiente
-        </button>
-      )}
-      {k === 'expense' && !x.draft && (
+      {fromBalance && linkedGoal ? (
         <>
           {moneyField}
-          {immediate && <small>Puedes dejar el total vacío si aún no lo conoces.</small>}
-          <div className="grid2">
-            {field('category', 'Categoría')}
-            {vendor}
+          <div className="line effect">
+            <small>En la meta</small>
+            <strong>
+              {money(linkedGoal.allocated || 0)}
+              <ArrowRight size={15} />
+              {money((linkedGoal.allocated || 0) + Math.round(base * 100))}
+            </strong>
           </div>
-          {!immediate && goal}
-          <strong>Vencimientos</strong>
-          {dues.map((d, i) => {
-            const edit = (v: Partial<typeof d>) =>
-              schedule(dues.map((a, j) => (i === j ? { ...a, ...v } : a)))
-            return (
-              <div className="box stack" key={d.id}>
-                <div className="line">
-                  <input
-                    aria-label="Concepto de vencimiento"
-                    value={d.title}
-                    onChange={(e) => edit({ title: e.target.value })}
-                  />
-                  <button
-                    type="button"
-                    className="round"
-                    onClick={() => schedule(dues.filter((a) => a.id !== d.id))}
-                  >
-                    <X />
-                  </button>
-                </div>
-                <div className="grid2">
-                  <Field label="Fecha" type="date" value={d.date} set={(date) => edit({ date })} />
-                  <Field label="Importe" type="money" value={d.value} set={(value) => edit({ value })} />
-                </div>
+          <small>El ahorro total se mantiene en {money(b.total)}.</small>
+        </>
+      ) : (
+        <>
+          {k !== 'project' &&
+            !x.expense &&
+            !x.rev &&
+            !linkedGoal &&
+            rows.filter((i) => i.kind === 'project').length > 1 && (
+              <div className="context-bar">
+                <small>Se guardará en</small>
+                <select
+                  aria-label="Proyecto"
+                  value={x.project}
+                  onChange={(e) => patch({ project: e.target.value, parent: '', vendor: '', related: '' })}
+                >
+                  {rows
+                    .filter((i) => i.kind === 'project')
+                    .map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.title}
+                      </option>
+                    ))}
+                </select>
               </div>
-            )
-          })}
-          <button
-            type="button"
-            className="btn"
-            onClick={() =>
-              schedule([
-                ...dues,
-                { id: uid(), date: '', title: 'Abono ' + (dues.length + 1), value: '', amount: 0 },
-              ])
-            }
-          >
-            <Plus />
-            Agregar vencimiento
-          </button>
-          {field('label', 'Etiqueta')}
-          {x.rev > 0 && toggle('cancelled', 'Cancelar contrato y liberar vencimientos')}
-          {x.cancelled && (
+            )}
+          {k === 'expense' && !x.rev && (
             <>
-              <small>
-                Cambia el importe total al costo final retenido. Registra el reembolso cuando lo recibas.
-              </small>
-              <Field
-                label="Devolución esperada (MXN)"
-                value={decimal(x.expected)}
-                type="number"
-                step={0.01}
-                min={0}
-                set={(v) => patch({ expected: Math.round(Number(v) * 100) })}
+              <Seg
+                values={['Pendiente', 'Ya pagué', 'Borrador']}
+                value={x.draft ? 'Borrador' : immediate ? 'Ya pagué' : 'Pendiente'}
+                set={(v) => {
+                  if (v === 'Ya pagué' && !paid) {
+                    pay(amount)
+                    if (dues.length) setPartial(true)
+                  }
+                  if (v === 'Pendiente' && !amount) amountSet(paid)
+                  patch({ draft: v === 'Borrador', status: v === 'Ya pagué' ? 'paid' : '' })
+                }}
               />
+              {immediate && paymentOptions.length > 0 && !item.goal && !item.vendor && (
+                <div className="pay-existing">
+                  <Select
+                    label="¿Qué pagaste?"
+                    none="Un gasto nuevo"
+                    values={paymentOptions}
+                    set={(id) => {
+                      const exp = paymentOptions.find((i) => i.id === id)
+                      if (!exp) return
+                      const stat = statement(rows, exp)
+                      create('payment', {
+                        expense: id,
+                        project: exp.project,
+                        title: exp.title,
+                        goal: exp.goal,
+                        due: stat.pending[0]?.id,
+                        amount: stat.pending[0]?.amount || stat.remaining || null,
+                      })
+                    }}
+                  />
+                </div>
+              )}
             </>
           )}
-        </>
-      )}
-      {movement && (
-        <>
-          <datalist id="places">
-            {Array.from(new Set(['Banco', 'Efectivo', 'Inversión', ...b.locations.keys()])).map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </datalist>
-          {parts.slice(0, split ? parts.length : 1).map((p, i) => source(p, i))}
-          {k === 'transfer' && source(destination, 1, true)}
-          {split && (
+          {k === 'payment' && contract && (
+            <div className="line">
+              <strong>{contract.title}</strong>
+              <small>Pendiente · {money(statement(rows, contract).remaining)}</small>
+            </div>
+          )}
+          {immediate && <Field label="Importe pagado (MXN)" type="money" value={paid} set={pay} />}
+          {isMove(x) && moneyField}
+          {k === 'expense' && x.draft && attachments}
+          {!['saving', 'opening', 'transfer', 'refund', 'payment', 'file'].includes(k) &&
+            field(
+              'title',
+              k === 'expense' ? 'Concepto' : k === 'guest' || k === 'vendor' ? 'Nombre' : 'Título',
+              'text',
+              k === 'guest' ? 'Nombre opcional' : k === 'expense' ? 'Ticket sin nombre' : types[k],
+            )}
+          {k === 'project' && (
             <>
-              <button
-                type="button"
-                className="btn"
-                onClick={() =>
-                  divide([...parts, { fund: 'Conjunto', location: 'Sin especificar', amount: 0, value: '' }])
-                }
-              >
-                <Plus />
-                Agregar fondo
-              </button>
-              {parts.length > 1 && (
+              {field('date', 'Fecha del evento', 'date')}
+              {moneyField}
+              <details className="fold" open={!x.rev || undefined}>
+                <summary>Secciones del proyecto</summary>
+                <div className="grid2">
+                  {modules.map((m) => (
+                    <Toggle
+                      key={m}
+                      label={m}
+                      value={x.modules?.includes(m)}
+                      set={(v) =>
+                        patch({ modules: v ? [...(x.modules || []), m] : x.modules?.filter((n) => n !== m) })
+                      }
+                    />
+                  ))}
+                </div>
+              </details>
+              <details className="fold">
+                <summary>Más ajustes</summary>
+                {field('zone', 'Zona horaria')}
+                {x.rev > 0 && (
+                  <>
+                    {toggle('archived', 'Archivar proyecto')}
+                    {x.archived && (
+                      <small>Los pendientes se conservarán en Finanzas y Agenda globales.</small>
+                    )}
+                  </>
+                )}
+              </details>
+            </>
+          )}
+          {k === 'expense' && x.draft && !!x.rev && (
+            <button type="button" className="btn" onClick={() => patch({ draft: false })}>
+              Completar como gasto pendiente
+            </button>
+          )}
+          {k === 'expense' && !x.draft && (
+            <>
+              {immediate && (
+                <Toggle
+                  label="Es un anticipo"
+                  value={partial}
+                  set={(value) => {
+                    if (!value && dues.length) {
+                      if (
+                        !confirm('Al marcar el pago como completo se quitarán los vencimientos. ¿Continuar?')
+                      )
+                        return
+                      schedule([])
+                    }
+                    setPartial(value)
+                  }}
+                />
+              )}
+              {(!immediate || partial) && moneyField}
+              {immediate && partial && <small>Deja el total vacío si falta confirmarlo.</small>}
+            </>
+          )}
+          {movement && (
+            <>
+              <datalist id="places">
+                {Array.from(new Set(['Banco', 'Efectivo', 'Inversión', ...b.locations.keys()])).map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </datalist>
+              {parts.slice(0, split ? parts.length : 1).map((p, i) => source(p, i))}
+              {k === 'transfer' && source(destination, 1, true)}
+              {split && parts.length > 1 && (
                 <small>
-                  Falta distribuir {money(Math.round((base - sum(parts, (p) => Number(p.value) || 0)) * 100))}
+                  {left < 0 ? 'Excedente ' : 'Falta distribuir '}
+                  {money(Math.abs(left))}
                 </small>
               )}
-              {payment && (
-                <>
-                  {goal}
-                  {toggle('prior', 'Ya incluido en el saldo inicial')}
-                  {k === 'payment' && (
-                    <Select
-                      label="Aplicar a"
-                      none="Sin vencimiento"
-                      values={list.find((i) => i.id === x.expense)?.dues || []}
-                      value={x.due}
-                      set={(due) => patch({ due })}
-                    />
-                  )}
-                </>
+              {k === 'payment' && !!contract?.dues?.length && (
+                <Select
+                  label="Aplicar a"
+                  none="Sin vencimiento"
+                  values={contract.dues}
+                  value={x.due}
+                  set={(due) => patch({ due })}
+                />
               )}
             </>
           )}
-          {!immediate && field('title', 'Concepto')}
-          <div className="grid2">
-            {choose('person', payment ? 'Pagó' : 'Responsable', [...funds, 'Ambos'])}
-            {field('date', 'Fecha', 'date')}
-          </div>
-          {split && field('method', 'Método')}
-          <div className="notice">
-            Ahorro total de ambos
-            <br />
-            <b>
-              {money(b.total)} →{' '}
-              {money(
-                b.total -
-                  (x.rev ? sum(item.draft || item.prior ? [] : item.parts || [], (p) => p.amount) : 0) +
-                  (k === 'transfer' || x.prior ? 0 : Math.round(base * 100) * (payment ? -1 : 1)),
-              )}
-            </b>
-          </div>
-          {(!base || (split && parts.length > 1 && sum(parts, (p) => Number(p.value)) !== base)) && (
-            <small>Sin un importe positivo distribuido por completo se guardará como borrador.</small>
-          )}
-        </>
-      )}
-      {k === 'goal' && (
-        <>
-          {moneyField}
-          {field('date', 'Fecha objetivo', 'date')}
-        </>
-      )}
-      {['folder', 'note', 'idea', 'file', 'shortcut'].includes(k) && (
-        <>
-          {k === 'file' && field('title', 'Título opcional')}
-          {choose('parent', 'Carpeta', folders, 'Raíz del proyecto')}
-          {k === 'shortcut' && choose('link', 'Destino', project.modules || [], 'Seleccionar módulo')}
-          {k === 'note' && (
-            <>
-              <Rich value={x.body} change={(body) => patch({ body })} />
-              {x.checks?.map((c, i) => (
-                <div key={i} className="line">
-                  <input
-                    aria-label="Pendiente"
-                    value={c.text}
-                    onChange={(e) =>
-                      patch({
-                        checks: x.checks?.map((old, j) => (j === i ? { ...old, text: e.target.value } : old)),
-                      })
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="round"
-                    onClick={() => patch({ checks: x.checks?.filter((_, j) => i !== j) })}
-                  >
-                    <X />
-                  </button>
-                </div>
-              ))}
+          {k === 'expense' && !x.draft && (!immediate || partial || dues.length > 0) && (
+            <div className="due-editor">
+              {dues.map((d, i) => {
+                const edit = (v: Partial<typeof d>) =>
+                  schedule(dues.map((a, j) => (i === j ? { ...a, ...v } : a)))
+                return (
+                  <div className="box stack" key={d.id}>
+                    <div className="line">
+                      <input
+                        aria-label="Concepto de vencimiento"
+                        value={d.title}
+                        onChange={(e) => edit({ title: e.target.value })}
+                      />
+                      <button
+                        type="button"
+                        className="round"
+                        onClick={() => schedule(dues.filter((a) => a.id !== d.id))}
+                      >
+                        <X />
+                      </button>
+                    </div>
+                    <div className="grid2">
+                      <Field label="Fecha" type="date" value={d.date} set={(date) => edit({ date })} />
+                      <Field label="Importe" type="money" value={d.value} set={(value) => edit({ value })} />
+                    </div>
+                  </div>
+                )
+              })}
               <button
                 type="button"
-                className="btn"
-                onClick={() => patch({ checks: [...(x.checks || []), { text: '', done: false }] })}
+                className="link"
+                onClick={() =>
+                  schedule([
+                    ...dues,
+                    {
+                      id: uid(),
+                      date: '',
+                      title: 'Abono ' + (dues.length + 1),
+                      value: decimal(
+                        Math.max(
+                          0,
+                          Math.round(numberOf(amount) * 100) -
+                            (immediate ? Math.round(base * 100) : statement(rows, item).paid) -
+                            sum(dues, (d) => Math.round(numberOf(d.value) * 100)),
+                        ) || null,
+                      ),
+                      amount: 0,
+                    },
+                  ])
+                }
               >
                 <Plus />
-                Agregar casilla
+                {dues.length ? 'Otro vencimiento' : 'Programar vencimiento'}
+              </button>
+            </div>
+          )}
+          {((k === 'expense' && !x.draft) || k === 'payment' || (k === 'saving' && !linkedGoal)) && (
+            <details className="fold" open={!!x.goal || !!x.vendor || undefined}>
+              <summary>
+                <Link size={17} />
+                {k === 'expense'
+                  ? 'Meta y proveedor'
+                  : k === 'saving'
+                    ? 'Destinar a una meta'
+                    : 'Vincular a una meta'}
+              </summary>
+              <div className="stack">
+                {goal}
+                {k === 'expense' && vendor}
+              </div>
+            </details>
+          )}
+          {k === 'goal' && (
+            <>
+              {moneyField}
+              <div className="reserve">
+                <Field
+                  type="money"
+                  label="Apartar del ahorro (MXN)"
+                  hint="$0.00"
+                  value={reserved}
+                  set={setReserved}
+                />
+                <small className={previewAvailable < 0 ? 'danger' : ''}>
+                  {previewAvailable < 0
+                    ? 'Faltan ' + money(-previewAvailable) + ' disponibles'
+                    : money(previewAvailable) + ' quedarán libres'}
+                </small>
+              </div>
+              {field('date', 'Fecha objetivo (opcional)', 'date')}
+            </>
+          )}
+          {(movement || k === 'expense' || k === 'goal') && (
+            <details className="fold" open={x.cancelled || undefined}>
+              <summary>
+                {k === 'goal'
+                  ? 'Notas'
+                  : k === 'expense' && x.draft
+                    ? 'Notas y categoría'
+                    : 'Más detalles' + (k === 'expense' || split ? ' y comprobantes' : '')}
+              </summary>
+              <div className="stack">
+                {k === 'expense' && (
+                  <>
+                    {field('category', 'Categoría')}
+                    {field('label', 'Etiqueta')}
+                    {x.rev > 0 && toggle('cancelled', 'Cancelar contrato y liberar vencimientos')}
+                    {x.cancelled && (
+                      <>
+                        <small>
+                          Cambia el importe total al costo final retenido. Registra el reembolso cuando lo
+                          recibas.
+                        </small>
+                        <Field
+                          label="Devolución esperada (MXN)"
+                          value={decimal(x.expected)}
+                          type="number"
+                          step={0.01}
+                          min={0}
+                          set={(v) => patch({ expected: Math.round(Number(v) * 100) })}
+                        />
+                      </>
+                    )}
+                  </>
+                )}
+                {movement && (
+                  <>
+                    {!immediate && field('title', 'Concepto')}
+                    <div className="grid2">
+                      {choose('person', payment ? 'Pagó' : 'Responsable', [...funds, 'Ambos'])}
+                      {field('date', 'Fecha', 'date')}
+                    </div>
+                    {split && field('method', 'Método')}
+                    {payment && toggle('prior', 'Ya incluido en el saldo inicial')}
+                  </>
+                )}
+                {notes}
+                {k !== 'goal' && !(k === 'expense' && x.draft) && attachments}
+              </div>
+            </details>
+          )}
+          {movement && (
+            <div className="line effect">
+              {incomplete ? (
+                <small>
+                  {base
+                    ? 'Reparte el importe completo entre los fondos.'
+                    : 'Sin importe se guarda como borrador.'}
+                </small>
+              ) : (
+                <>
+                  <small>{x.prior ? 'Pago ya incluido' : 'Ahorro total'}</small>
+                  <strong>
+                    {money(b.total)}
+                    {projected !== b.total && (
+                      <>
+                        <ArrowRight size={15} />
+                        {money(projected)}
+                      </>
+                    )}
+                  </strong>
+                </>
+              )}
+            </div>
+          )}
+          {['folder', 'note', 'idea', 'file', 'shortcut'].includes(k) && (
+            <>
+              {k === 'file' && field('title', 'Título opcional')}
+              {!!folders.length && choose('parent', 'Carpeta', folders, 'Raíz del proyecto')}
+              {k === 'shortcut' && choose('link', 'Destino', project.modules || [], 'Seleccionar módulo')}
+              {k === 'note' && (
+                <>
+                  <Rich value={x.body} change={(body) => patch({ body })} />
+                  {x.checks?.map((c, i) => (
+                    <div key={i} className="line">
+                      <input
+                        aria-label="Pendiente"
+                        value={c.text}
+                        onChange={(e) =>
+                          patch({
+                            checks: x.checks?.map((old, j) =>
+                              j === i ? { ...old, text: e.target.value } : old,
+                            ),
+                          })
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="round"
+                        onClick={() => patch({ checks: x.checks?.filter((_, j) => i !== j) })}
+                      >
+                        <X />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => patch({ checks: [...(x.checks || []), { text: '', done: false }] })}
+                  >
+                    <Plus />
+                    Agregar casilla
+                  </button>
+                </>
+              )}
+              {k === 'idea' && (
+                <>
+                  {choose('status', 'Estado', decisions)}
+                  {field('reason', 'Motivo del cambio')}
+                  {vendor}
+                </>
+              )}
+              <details className="fold">
+                <summary>Más opciones</summary>
+                <div className="stack">
+                  {['idea', 'note'].includes(k) && field('link', 'Enlace', 'url', 'https://')}
+                  {['idea', 'note', 'file'].includes(k) && linkedTask}
+                  {toggle('pin', 'Fijar al principio')}
+                  {numberField('order', 'Orden')}
+                </div>
+              </details>
+            </>
+          )}
+          {k === 'task' && (
+            <>
+              {dates}
+              {people}
+              <details className="fold" open={!!x.related || !!x.vendor || undefined}>
+                <summary>
+                  <Link size={17} />
+                  Vincular con otro registro
+                </summary>
+                <div className="stack">
+                  {linkedTask}
+                  {vendor}
+                </div>
+              </details>
+              {!!x.rev && toggle('done', 'Completada')}
+            </>
+          )}
+          {k === 'event' && (
+            <>
+              <div className="grid2">
+                {field('hour', 'Inicio', 'time')}
+                {field('end', 'Fin', 'time')}
+              </div>
+              {field('person', 'Responsable')}
+              {field('place', 'Lugar')}
+            </>
+          )}
+          {k === 'guest' && (
+            <>
+              <div className="grid2">
+                {field('group', 'Grupo')}
+                {choose('person', 'De parte de', ['Rafa', 'Deyi', 'Ambos'], 'Sin especificar')}
+              </div>
+              {choose('status', 'Asistencia', ['Por confirmar', 'Confirmado', 'No asistirá'])}
+
+              {extra.map((v, i) => (
+                <Field
+                  key={i}
+                  label={'Acompañante ' + (i + 1)}
+                  value={v}
+                  set={(name) => companions(extra.map((a, j) => (i === j ? name : a)))}
+                />
+              ))}
+              <button type="button" className="btn" onClick={() => companions([...extra, ''])}>
+                <Plus />
+                Agregar acompañante
               </button>
             </>
           )}
-          {k === 'idea' && (
+          {k === 'vendor' && (
             <>
-              {choose('status', 'Estado', decisions)}
-              {field('reason', 'Motivo del cambio')}
-              {vendor}
+              {field('category', 'Categoría')}
+              {field('contact', 'Contacto')}
+              {field('phone', 'Teléfono y WhatsApp', 'tel')}
             </>
           )}
-          {['idea', 'note'].includes(k) && field('link', 'Enlace', 'url', 'https://')}
-          {toggle('pin', 'Fijar al principio')}
-          {numberField('order', 'Orden')}
-        </>
-      )}
-      {k === 'task' && (
-        <>
-          {dates}
-          {people}
-          {choose(
-            'related',
-            'Vincular a',
-            list.filter((i) => i.id !== x.id),
-            'Sin vínculo',
+          {k === 'rate' && (
+            <>
+              {moneyField}
+              <Field type="money" label="Tarifa por persona" value={unit} set={unitSet} />
+              {numberField('minimum', 'Mínimo de personas')}
+              {choose('status', 'Base de cálculo', ['Confirmados', 'Previstos'])}
+              {choose(
+                'expense',
+                'Contrato',
+                list.filter((i) => i.kind === 'expense'),
+                'Sin contrato',
+              )}
+            </>
           )}
-          {vendor}
-          {toggle('done', 'Completada')}
-        </>
-      )}
-      {k === 'event' && (
-        <>
-          <div className="grid2">
-            {field('hour', 'Inicio', 'time')}
-            {field('end', 'Fin', 'time')}
-          </div>
-          {field('person', 'Responsable')}
-          {field('place', 'Lugar')}
-          {vendor}
-          {numberField('order', 'Orden personalizado')}
-        </>
-      )}
-      {k === 'guest' && (
-        <>
-          <div className="grid2">
-            {field('group', 'Grupo')}
-            {choose('person', 'De parte de', ['Rafa', 'Deyi', 'Ambos'], 'Sin especificar')}
-          </div>
-          {choose('status', 'Asistencia', ['Por confirmar', 'Confirmado', 'No asistirá'])}
-          {toggle('minor', 'Menor de edad')}
-          {toggle('invited', 'Invitación entregada')}
-          {extra.map((v, i) => (
-            <Field
-              key={i}
-              label={'Acompañante ' + (i + 1)}
-              value={v}
-              set={(name) => companions(extra.map((a, j) => (i === j ? name : a)))}
-            />
-          ))}
-          <button type="button" className="btn" onClick={() => companions([...extra, ''])}>
-            <Plus />
-            Agregar acompañante
-          </button>
-          <details>
-            <summary>Más detalles</summary>
-            {field('diet', 'Restricciones alimentarias')}
-            {toggle('excluded', 'Sin impacto financiero')}
-          </details>
-        </>
-      )}
-      {k === 'vendor' && (
-        <>
-          {field('category', 'Categoría')}
-          {field('contact', 'Contacto')}
-          {field('phone', 'Teléfono y WhatsApp', 'tel')}
-          {field('link', 'Sitio web', 'url')}
-          {field('status', 'Estado')}
-        </>
-      )}
-      {k === 'rate' && (
-        <>
-          {moneyField}
-          <Field type="money" label="Tarifa por persona" value={unit} set={unitSet} />
-          {numberField('minimum', 'Mínimo de personas')}
-          {choose('status', 'Base de cálculo', ['Confirmados', 'Previstos'])}
-          {choose(
-            'expense',
-            'Contrato',
-            list.filter((i) => i.kind === 'expense'),
-            'Sin contrato',
+          {['guest', 'vendor', 'task', 'event'].includes(k) && (
+            <details className="fold">
+              <summary>Más detalles y archivos</summary>
+              <div className="stack">
+                {k === 'guest' && (
+                  <>
+                    {toggle('invited', 'Invitación entregada')}
+                    {toggle('minor', 'Menor de edad')}
+                    {field('diet', 'Restricciones alimentarias')}
+                    {toggle('excluded', 'Sin impacto financiero')}
+                  </>
+                )}
+                {k === 'vendor' && (
+                  <>
+                    {field('link', 'Sitio web', 'url')}
+                    {field('status', 'Estado')}
+                  </>
+                )}
+                {k === 'event' && (
+                  <>
+                    {vendor}
+                    {numberField('order', 'Orden personalizado')}
+                  </>
+                )}
+                {notes}
+                {attachments}
+              </div>
+            </details>
           )}
+          {(k === 'file' || k === 'idea') && (
+            <>
+              {attachments}
+              {notes}
+            </>
+          )}
+          {k === 'note' && attachments}
+          {k === 'rate' && notes}
         </>
       )}
-      {!['project', 'shortcut', 'folder', 'note'].includes(k) && notes}
-      {!['project', 'folder', 'goal', 'shortcut', 'rate'].includes(k) &&
-        !(k === 'expense' && x.draft) &&
-        attachments}
-      {issue && <div className="error">{issue}</div>}
+      {issue && (
+        <div role="alert" className="error">
+          {issue}
+        </div>
+      )}
       {error && (
         <>
-          <small>Sin guardar · {error}</small>
+          <div className="error" role="alert">
+            Sin guardar · {error}
+          </div>
           {['note', 'idea'].includes(k) && (
             <>
               <button className="btn" type="button" onClick={refresh}>
@@ -702,7 +1064,7 @@ export function Editor({ item }: { item: Item }) {
         </>
       )}
       <div className="actions">
-        {movement && !x.rev && (
+        {movement && !fromBalance && !immediate && !x.rev && !incomplete && (
           <button type="button" className="btn" disabled={busy || pending} onClick={(e) => submit(e, true)}>
             Borrador
           </button>
@@ -712,18 +1074,88 @@ export function Editor({ item }: { item: Item }) {
             ? 'Guardando…'
             : pending
               ? 'Subiendo…'
-              : immediate
-                ? 'Registrar pago'
-                : k === 'transfer'
-                  ? 'Transferir'
-                  : x.draft && !movement
-                    ? 'Guardar borrador'
-                    : x.rev
-                      ? 'Guardar cambios'
-                      : 'Guardar ' + types[k].toLowerCase()}
+              : fromBalance
+                ? 'Apartar'
+                : incomplete
+                  ? 'Guardar borrador'
+                  : immediate
+                    ? 'Registrar pago'
+                    : k === 'transfer'
+                      ? 'Transferir'
+                      : x.draft && !movement
+                        ? 'Guardar borrador'
+                        : x.rev
+                          ? 'Guardar cambios'
+                          : 'Guardar ' + types[k].toLowerCase()}
         </button>
       </div>
     </form>
+  )
+}
+
+function GoalInfo({ goal }: { goal: Item }) {
+  const { rows, create } = useApp()
+  const now = today(rows.find((i) => i.id === goal.project)?.zone)
+  const n = goal.allocated || 0
+  const target = goal.amount
+  const payments = rows.filter((i) => i.goal === goal.id && i.kind === 'payment' && !i.draft)
+  const paid = sum(payments, (i) => i.amount || 0)
+  const missing = Math.max(0, (target || 0) - n)
+  const [months, setMonths] = useState('1')
+  return (
+    <>
+      <section className="goal-data">
+        <small>Ahorro destinado</small>
+        <b className="amount">{money(n)}</b>
+        {target != null && (
+          <>
+            <Progress n={n} total={target} />
+            <div className="line">
+              <small>Objetivo {money(target)}</small>
+              <small>{missing ? 'Faltan ' + money(missing) : 'Meta alcanzada'}</small>
+            </div>
+          </>
+        )}
+        {!!paid && <small>Pagos acumulados · {money(paid)}</small>}
+      </section>
+      <div className="line">
+        <button
+          className="primary grow"
+          onClick={() => create('saving', { project: goal.project, goal: goal.id })}
+        >
+          <PiggyBank />
+          Aportar
+        </button>
+        <button
+          className="btn grow"
+          onClick={() => create('expense', { project: goal.project, goal: goal.id })}
+        >
+          <Plus />
+          Gasto
+        </button>
+      </div>
+      {target != null && missing > 0 && (
+        <details className="fold">
+          <summary>
+            <Target size={17} />
+            Calcular ahorro mensual
+          </summary>
+          <div className="stack">
+            {!goal.date || goal.date >= now ? (
+              <>
+                <Field label="Meses de aportación" value={months} set={setMonths} type="number" min={1} />
+                {Number.isInteger(+months) && +months > 0 && (
+                  <b>{money(Math.ceil(missing / +months))} al mes</b>
+                )}
+              </>
+            ) : (
+              <b>Faltan {money(missing)}</b>
+            )}
+            {!!paid && <small>Para cubrir el gasto faltan {money(Math.max(0, missing - paid))}</small>}
+          </div>
+        </details>
+      )}
+    </>
   )
 }
 
@@ -736,7 +1168,17 @@ export function Detail({ item: x, limited = false }: { item: Item; limited?: boo
     parent = rows.find((i) => i.id === x.related),
     contract = rows.find((i) => i.id === x.expense)
   const stat = statement(rows, x),
-    linked = rows.filter((i) => i.vendor === x.id || i.related === x.id),
+    goal = rows.find((i) => i.id === x.goal),
+    linked = rows.filter(
+      (i) =>
+        i.vendor === x.id ||
+        i.related === x.id ||
+        (i.goal === x.id &&
+          !(i.kind === 'payment' && rows.some((e) => e.id === i.expense && e.goal === x.id))),
+    ),
+    connections = Array.from(
+      new Set([vendor, parent, contract, goal, ...linked].filter((i): i is Item => !!i && i.id !== x.id)),
+    ),
     expenses = linked.filter((i) => i.kind === 'expense')
   const project = rows.find((i) => i.id === x.project),
     spot = project ? seats(getPlan(rows, project)).find((v) => v.guest === x.id) : undefined
@@ -760,9 +1202,10 @@ export function Detail({ item: x, limited = false }: { item: Item; limited?: boo
         </small>
         {x.pin && <Pin size={15} />}
       </div>
+      {k === 'goal' && <GoalInfo goal={x} />}
       {k === 'expense' && (
         <>
-          <div className="trio">
+          <div className="trio figures">
             {['Total vigente', 'Pagado neto', 'Pendiente'].map((t, i) => (
               <div className="card pad" key={t}>
                 <small>{t}</small>
@@ -793,7 +1236,7 @@ export function Detail({ item: x, limited = false }: { item: Item; limited?: boo
               />
             </div>
           ))}
-          <strong>Pagos y comprobantes</strong>
+          {rows.some((i) => i.expense === x.id && isMove(i)) && <strong>Pagos y comprobantes</strong>}
           {rows
             .filter((i) => i.expense === x.id && isMove(i))
             .map((p) => (
@@ -806,25 +1249,22 @@ export function Detail({ item: x, limited = false }: { item: Item; limited?: boo
                 />
               </div>
             ))}
-          <button
-            className="primary"
-            onClick={() =>
-              create('payment', {
-                expense: x.id,
-                project: x.project,
-                title: x.title,
-                goal: x.goal,
-                due: stat.pending[0]?.id,
-                amount: stat.pending[0]?.amount || stat.remaining || null,
-              })
-            }
-          >
-            <Plus />
-            Agregar pago
-          </button>
-          {!x.cancelled && !x.draft && (
-            <button className="link" onClick={() => show('Editar', { ...x, cancelled: true })}>
-              Cancelar contrato
+          {(stat.remaining !== 0 || x.draft) && (
+            <button
+              className="primary"
+              onClick={() =>
+                create('payment', {
+                  expense: x.id,
+                  project: x.project,
+                  title: x.title,
+                  goal: x.goal,
+                  due: stat.pending[0]?.id,
+                  amount: stat.pending[0]?.amount || stat.remaining || null,
+                })
+              }
+            >
+              <Plus />
+              Agregar pago
             </button>
           )}
         </>
@@ -967,43 +1407,54 @@ export function Detail({ item: x, limited = false }: { item: Item; limited?: boo
           {x.reason && <small>{x.reason}</small>}
         </>
       )}
-      {!limited &&
-        [vendor, parent, contract, ...linked].map(
-          (i) =>
-            i && (
-              <div key={i.id} className="card">
-                <Row title={i.title} info={types[i.kind]} onClick={() => open(i)} />
-              </div>
-            ),
-        )}
+      {!limited && (connections.length > 0 || ['vendor', 'expense'].includes(k)) && (
+        <section>
+          <Head
+            title="Vínculos"
+            action={k === 'vendor' ? '+ Gasto' : k === 'expense' ? '+ Tarea' : ''}
+            click={() =>
+              k === 'vendor'
+                ? create('expense', { project: x.project, vendor: x.id })
+                : create('task', { project: x.project, related: x.id, vendor: x.vendor })
+            }
+          />
+          <div className="ledger">
+            {connections.map((i) => (
+              <Row key={i.id} title={i.title} info={types[i.kind]} onClick={() => open(i)} />
+            ))}
+          </div>
+        </section>
+      )}
       {(!limited || s.me?.comment) && (
         <>
-          <Head title="Comentarios" />
-          {x.comments?.map((c, i) => (
-            <div className="box" key={i}>
-              <small>
-                {c.by} · {stamp(c.time)}
-              </small>
-              <p>{c.text}</p>
-            </div>
-          ))}
-          <form
-            className="line"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              if (await run({ action: 'comment', id: x.id, text }, false)) comment('')
-            }}
-          >
-            <input
-              placeholder="Escribe un comentario"
-              required
-              value={text}
-              onChange={(e) => comment(e.target.value)}
-            />
-            <button className="btn" disabled={busy} aria-label="Comentar">
-              <MessageCircle />
-            </button>
-          </form>
+          <details className="fold">
+            <summary>Comentarios {x.comments?.length ? '(' + x.comments.length + ')' : ''}</summary>
+            {x.comments?.map((c, i) => (
+              <div className="box" key={i}>
+                <small>
+                  {c.by} · {stamp(c.time)}
+                </small>
+                <p>{c.text}</p>
+              </div>
+            ))}
+            <form
+              className="line"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                if (await run({ action: 'comment', id: x.id, text }, false)) comment('')
+              }}
+            >
+              <input
+                placeholder="Escribe un comentario"
+                required
+                value={text}
+                onChange={(e) => comment(e.target.value)}
+              />
+              <button className="btn" disabled={busy} aria-label="Comentar">
+                <MessageCircle />
+              </button>
+            </form>
+          </details>
         </>
       )}
       {!limited && (

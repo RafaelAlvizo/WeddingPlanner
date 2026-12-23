@@ -121,8 +121,7 @@ h1,
 h2,
 h3,
 .brand,
-.amount,
-.payment-sum b {
+.amount {
   font-family: var(--display);
   font-weight: 600;
   line-height: 1.2;
@@ -268,8 +267,7 @@ summary {
   gap: var(--gap);
 }
 .grid2,
-.trio,
-.duo {
+.trio {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
@@ -662,12 +660,6 @@ details[open] > summary {
   background-image: linear-gradient(0deg, rgba(8, 22, 15, 0.8), transparent 65%), url(/portada.webp);
   padding: clamp(42px, 6vw, 100px);
 }
-.login-photo p {
-  font-size: clamp(16px, 1.4vw, 21px);
-  max-width: 430px;
-  margin-top: 14px;
-  line-height: 1.3;
-}
 .login-photo .brand {
   font-size: clamp(50px, 6.4vw, 100px);
 }
@@ -875,16 +867,6 @@ header .primary {
   right: 20px;
   top: 19px;
 }
-.date-btn {
-  display: block;
-  font: 500 21px var(--display);
-}
-.date-btn span {
-  font:
-    400 14px 'Inter Variable',
-    sans-serif;
-  margin-left: 8px;
-}
 .glass {
   min-height: 40px;
   border-radius: 25px;
@@ -898,96 +880,6 @@ header .primary {
 .update .link {
   font-size: 13px;
   min-height: 38px;
-}
-.duo {
-  grid-template-columns: 1.15fr 0.9fr;
-  gap: 18px;
-}
-.savings {
-  background: var(--deep);
-  color: #fffdf9;
-  border-radius: 18px;
-  display: flex;
-  flex-direction: column;
-  padding: 20px 21px;
-  gap: 7px;
-  text-align: left;
-  justify-content: center;
-}
-.savings small,
-.savings .line {
-  color: #f4f4eb;
-}
-.savings .line {
-  font-size: 14px;
-}
-.amount {
-  font-size: clamp(32px, 3vw, 50px);
-  line-height: 1.15;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-.savings .trio {
-  margin-top: 6px;
-}
-.savings .trio button {
-  padding: 10px;
-  background: #ffffff16;
-  border-radius: 12px;
-  font-size: 15px;
-  font-weight: 550;
-}
-.savings .trio small {
-  color: #d4ded9;
-  font-size: 11.5px;
-}
-.savings .gold {
-  margin-top: 6px;
-  min-height: 44px;
-  border: 0;
-  background: #f3e9d6;
-  color: #76531f;
-}
-.next {
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 18px;
-}
-.next > .line {
-  width: 100%;
-}
-.payment-sum {
-  flex-wrap: wrap;
-}
-.payment-sum b {
-  font-size: 26px;
-}
-.lower {
-  grid-template-columns: 1fr 1fr;
-  margin-top: 6px;
-}
-.lower .row {
-  padding: 13px 11px;
-  gap: 9px;
-  height: 100%;
-}
-.lower .tile {
-  width: 38px;
-  height: 38px;
-}
-.lower .row strong {
-  font-size: 13px;
-}
-.lower .row small {
-  font-size: 11.5px;
-}
-.lower .head h2 {
-  font-size: 20px;
-}
-.lower .head .link {
-  font-size: 13px;
 }
 .task {
   padding: 6px 12px 6px 6px;
@@ -1019,163 +911,6 @@ header .primary {
 }
 .task strong {
   font-size: 14px;
-}
-.expense-filters {
-  display: grid;
-  gap: 12px;
-}
-.table-desktop {
-  display: none;
-}
-@media (min-width: 1180px) {
-  .table-desktop {
-    display: block;
-  }
-  .table-mobile {
-    display: none;
-  }
-  .expense-table {
-    display: grid;
-    grid-template-columns: 1.55fr 1fr 1fr 0.95fr 1fr 1fr;
-    align-items: center;
-    gap: 8px;
-    min-height: 56px;
-    padding: 9px 14px;
-    font-size: 13px;
-    width: 100%;
-    border-bottom: 1px solid var(--edge);
-  }
-  .expense-table .badge {
-    padding: 5px 7px;
-    font-size: 11px;
-  }
-  .expense-table:last-child {
-    border: 0;
-  }
-  .expense-table:hover,
-  .expense-table.chosen {
-    background: color-mix(in srgb, var(--pale) 55%, var(--paper));
-  }
-  .expense-table.header-row {
-    font-size: 12px;
-    min-height: 42px;
-    color: var(--muted);
-    background: var(--paper);
-  }
-  .expense-filters {
-    grid-template-columns: 1fr auto;
-    align-items: center;
-  }
-  .expense-filters > .chips {
-    grid-area: 1/1/2/3;
-  }
-  .expense-filters > label:not(.search) {
-    display: flex;
-    align-items: center;
-    white-space: nowrap;
-  }
-  .finance .finance-extra {
-    display: none;
-  }
-  .finance-tools {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-  }
-  .finance-tools .seg {
-    flex: 1;
-  }
-  .finance-tools .line {
-    gap: 18px;
-  }
-  .finance .allocation {
-    padding: 8px 16px 12px;
-  }
-  .allocation progress {
-    margin: 0 0 5px;
-    display: block;
-  }
-  .allocation .line.wrap {
-    justify-content: flex-start;
-    font-size: 13px;
-  }
-  .finance .expense-filters {
-    gap: 8px 16px;
-  }
-  .finance .expense-filters select {
-    width: 140px;
-  }
-  .finance .head {
-    margin: 0;
-  }
-  .expense-filters select {
-    max-width: 155px;
-    font-size: 14px;
-  }
-  .finance {
-    gap: 12px;
-  }
-  .finance .fin-summary .card .head {
-    margin: 0;
-  }
-  .finance .fin-summary .card {
-    padding: 14px;
-  }
-  .finance .fin-summary .savings {
-    gap: 5px;
-  }
-}
-.fin-summary {
-  display: grid;
-  grid-template-columns: 1.1fr 1fr 1fr;
-  gap: 12px;
-}
-.fin-summary .card {
-  height: 100%;
-  padding: 14px;
-}
-.fin-summary .card > .head {
-  padding: 0;
-  margin: 0 0 8px;
-}
-.fin-summary .head .link,
-.fin-summary .row .tile,
-.fin-summary .row small {
-  display: none;
-}
-.fin-summary .row {
-  padding: 4px 0;
-  min-height: 30px;
-  border: none;
-}
-.fin-summary .row strong,
-.fin-summary .row b {
-  font-size: 13px;
-}
-.fin-summary .row strong {
-  font-weight: 425;
-}
-.fin-summary .savings {
-  padding: 14px;
-  gap: 12px;
-}
-.fin-summary .amount {
-  font-size: clamp(26px, 2.45vw, 44px);
-}
-.finance {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
-.finance .update {
-  margin: -14px 0 -10px;
-}
-.finance .head {
-  margin: 3px 0 0;
-}
-.finance .card .head {
-  margin-top: 12px;
 }
 .library {
   display: grid;
@@ -1234,14 +969,6 @@ header .primary {
 }
 .crumbs button {
   min-height: 38px;
-}
-.module-list {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-.module-list .row {
-  border-bottom: 1px solid var(--edge);
-  border-top: 0;
 }
 .calendar {
   display: grid;
@@ -1326,21 +1053,6 @@ dialog > section {
 }
 dialog .context-bar {
   margin-bottom: 14px;
-}
-.quick .card {
-  display: flex;
-  align-items: flex-start;
-  flex-direction: column;
-  padding: 15px;
-  gap: 4px;
-  text-align: left;
-  min-height: 135px;
-}
-.quick strong {
-  margin-top: 6px;
-}
-.quick small {
-  margin: 0;
 }
 .actions {
   position: sticky;
@@ -1521,21 +1233,6 @@ iframe {
     --nav: 222px;
     --pad: 22px;
   }
-  .lower {
-    grid-template-columns: 1fr;
-  }
-  .fin-summary {
-    grid-template-columns: 1fr 1fr;
-  }
-  .fin-summary .savings {
-    grid-column: 1/-1;
-  }
-  .duo {
-    gap: 12px;
-  }
-  .savings {
-    padding: 17px;
-  }
   .planbody .pane {
     width: 300px;
   }
@@ -1554,15 +1251,11 @@ iframe {
   .split .mobile {
     display: block;
   }
-  .split .hero > .mobile,
-  .finance .mobile {
+  .split .hero > .mobile {
     display: none;
   }
   .content {
     max-width: 880px;
-  }
-  .lower {
-    grid-template-columns: 1fr 1fr;
   }
   .login-photo {
     padding: 40px;
@@ -1665,20 +1358,6 @@ iframe {
   .tools {
     gap: 8px;
   }
-  .finance .mobile {
-    display: flex;
-  }
-  .fin-summary {
-    display: block;
-  }
-  .fin-summary .savings {
-    width: 100%;
-    padding: 20px;
-    gap: 6px;
-  }
-  .fin-summary .amount {
-    font-size: 40px;
-  }
   .login {
     grid-template-columns: 1fr 1fr;
   }
@@ -1730,11 +1409,6 @@ iframe {
     padding: 22px 24px 59px;
     background-position: 59% 38%;
   }
-  .login-photo p {
-    font-size: 16px;
-    margin-top: 5px;
-    max-width: 345px;
-  }
   .login-photo .brand {
     font-size: 46px;
   }
@@ -1765,78 +1439,6 @@ iframe {
   .privacy small {
     font-size: 12px;
   }
-  .hero {
-    min-height: 218px;
-  }
-  .hero .brand {
-    font-size: 39px;
-  }
-  .date-btn {
-    font-size: 19px;
-  }
-  .date-btn span {
-    font-size: 13px;
-    margin-left: 3px;
-  }
-  .duo {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-  .amount {
-    font-size: 39px;
-  }
-  .lower {
-    gap: 0;
-    margin-top: 0;
-  }
-  .lower .empty {
-    padding: 18px 12px;
-  }
-  .lower .empty small {
-    margin: 0;
-  }
-  .lower .head {
-    margin: 10px 0 3px;
-  }
-  .home .update {
-    min-height: 36px;
-    margin: 0 0 4px;
-  }
-  .home .update button {
-    min-height: 36px;
-  }
-  .home .next {
-    padding: 14px;
-  }
-  .lower .row {
-    padding: 15px 10px;
-  }
-  .savings {
-    gap: 6px;
-    padding: 17px 18px;
-  }
-  .update {
-    margin: 0 0 6px;
-    min-height: 42px;
-  }
-  .finance .update {
-    margin: -12px 0 -8px;
-  }
-  .savings .trio button {
-    padding: 10px 8px;
-  }
-  .next {
-    padding: 16px;
-  }
-  .next .line {
-    gap: 9px;
-  }
-  .payment-sum {
-    gap: 6px;
-  }
-  .payment-sum b {
-    font-size: 23px;
-  }
   .row {
     padding: 14px;
     gap: 10px;
@@ -1844,12 +1446,6 @@ iframe {
   .row strong,
   .task strong {
     font-size: 14px;
-  }
-  .module-list {
-    display: block;
-  }
-  .module-list .row:last-child {
-    border-bottom: 0;
   }
   .library {
     gap: 11px;
@@ -1932,13 +1528,6 @@ iframe {
   .sheet-head {
     padding: 22px 0 12px;
   }
-  .quick .card {
-    padding: 14px;
-    min-height: 128px;
-  }
-  .quick .card small {
-    font-size: 12px;
-  }
   .btn,
   .primary {
     padding: 10px 12px;
@@ -1960,20 +1549,10 @@ iframe {
   .app main header > .line {
     gap: 7px;
   }
-  header .project-btn {
-    max-width: 120px;
-  }
 }
 @media (max-width: 385px) {
   :root {
     --pad: 16px;
-  }
-  .date-btn span {
-    display: block;
-    margin: 4px 0 0;
-  }
-  .hero {
-    padding-bottom: 21px;
   }
   .row {
     gap: 8px;
@@ -1993,9 +1572,6 @@ iframe {
   header h1 {
     font-size: 25px;
   }
-  header .project-btn {
-    max-width: 105px;
-  }
   .tools {
     gap: 4px;
   }
@@ -2010,5 +1586,821 @@ iframe {
   }
   .stack .line label.btn {
     gap: 4px;
+  }
+}
+
+/* The cover and the account summary form one continuous spread. */
+.hero {
+  padding: 30px 32px 38px;
+  border-radius: 18px 18px 0 0;
+}
+.hero .brand {
+  margin: 0;
+}
+.hero .cover-caption {
+  align-items: flex-end;
+}
+.event-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 44px;
+  font-size: 14px;
+}
+.event-date b {
+  font-weight: 550;
+}
+.event-date span {
+  color: #ecd5b0;
+}
+.balance-cover {
+  position: relative;
+  border-radius: 17px;
+  color: #fffdf9;
+  background: var(--deep);
+  isolation: isolate;
+  padding: 22px 24px 0;
+}
+.home .balance-cover {
+  margin-top: -22px;
+}
+.balance-link {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0 0 18px;
+  position: relative;
+}
+.balance-link > span {
+  font-size: 14px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.amount {
+  display: block;
+  font-size: clamp(34px, 4.4vw, 45px);
+  line-height: 1.16;
+  letter-spacing: -0.03em;
+  font-variant-numeric: lining-nums;
+  margin: 5px 0;
+}
+.balance-link small,
+.fund-line small {
+  color: #e3ebe4;
+}
+.rings {
+  position: absolute;
+  right: 14px;
+  top: 4px;
+  height: 105px;
+  width: 130px;
+  z-index: -1;
+  color: #d6b67e;
+}
+.balance-links,
+.fund-line {
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid #fff3;
+}
+.balance-links button,
+.fund-line > div {
+  flex: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 56px;
+  font-size: 14px;
+  font-weight: 550;
+  position: relative;
+}
+.balance-links button + button:before,
+.fund-line > div + div:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 28%;
+  height: 44%;
+  width: 1px;
+  background: #fff3;
+}
+.balance-links button svg {
+  color: #ecd5b0;
+}
+.home-sections {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(18px, 2.6vw, 44px);
+  margin-top: 8px;
+}
+.home-sections .head {
+  margin-bottom: 4px;
+}
+.ledger,
+.empty-line {
+  border-top: 1px solid var(--edge);
+}
+.ledger .row,
+.under-panel .row,
+.pane .row {
+  padding: 13px 0;
+}
+.ledger .tile,
+.under-panel .tile,
+.pane > .row .tile {
+  width: 32px;
+  height: 40px;
+  color: var(--accent);
+  background: none;
+}
+.ledger .tile.gold {
+  color: var(--gold-ink);
+}
+.ledger .row > svg:last-child,
+.entry > svg:last-child,
+.pending-row button > svg {
+  color: var(--muted);
+}
+.pending-row {
+  padding: 10px 0;
+  min-height: 68px;
+  gap: 6px;
+}
+.pending-row + .pending-row,
+.entry + .entry,
+.places,
+.places + .row {
+  border-top: 1px solid var(--edge);
+}
+.pending-row button.grow {
+  min-height: 44px;
+}
+.pending-row strong,
+.entry strong {
+  font-size: 15px;
+}
+.due-icon {
+  color: var(--gold-ink);
+  width: 44px;
+  text-align: center;
+}
+.finish,
+.library-header .round {
+  background: none;
+  border: 0;
+}
+.empty-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 60px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.update .link {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  min-height: 44px;
+}
+.update {
+  margin: 14px 0 0;
+}
+.caption-context {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+.quick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.quick button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  color: var(--accent);
+  border-radius: 12px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  padding: 12px 14px;
+  min-height: 59px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.quick + .fold {
+  margin-top: 16px;
+}
+.fold,
+.places {
+  border-top: 1px solid var(--edge);
+}
+.fold + .fold {
+  margin-top: calc(-1 * var(--gap));
+}
+.fold[open] + .fold {
+  margin-top: 0;
+}
+.fold > summary,
+.places > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  min-height: 52px;
+  line-height: 1.4;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary:after,
+.places > summary:after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  margin: 0 6px 4px auto;
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+.fold[open] > summary:after,
+.places[open] > summary:after {
+  transform: rotate(225deg);
+  margin-bottom: -4px;
+}
+.fold[open] > summary {
+  margin-bottom: 4px;
+}
+.places > summary {
+  min-height: 65px;
+  padding: 0 3px;
+  gap: 19px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.places > summary svg {
+  margin-left: 3px;
+  color: var(--accent);
+}
+.places[open] .row {
+  padding-left: 44px;
+}
+.under-panel {
+  display: none;
+}
+.finance {
+  max-width: 820px;
+}
+.finance > .seg,
+.agenda > .seg {
+  border-radius: 0;
+  background: none;
+  padding: 0;
+  border-bottom: 1px solid var(--edge);
+  gap: 0;
+  margin-bottom: 6px;
+}
+.finance > .seg button,
+.agenda > .seg button {
+  border-radius: 0;
+  box-shadow: none;
+  position: relative;
+  background: none;
+  padding: 9px 5px 13px;
+  font-size: 15px;
+}
+.finance > .seg button.selected:after,
+.agenda > .seg button.selected:after {
+  content: '';
+  position: absolute;
+  height: 2px;
+  background: var(--accent);
+  bottom: 0;
+  left: 0;
+  right: 0;
+}
+.fund-line > div {
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 15px 0;
+  gap: 3px;
+}
+.fund-line > div + div {
+  padding-left: 18px;
+}
+.fund-line strong {
+  font-weight: 550;
+  font-size: 16px;
+}
+.free-line,
+.expense-total {
+  position: relative;
+  padding: 8px 0 6px;
+}
+.free-line > small,
+.expense-total > small:first-child,
+.goal-data small:first-child {
+  font-size: 15px;
+  color: var(--fg);
+}
+.free-line .link {
+  padding: 0;
+  min-height: 44px;
+}
+.goal {
+  border-bottom: 1px solid var(--edge);
+  padding: 10px 0 4px;
+}
+.goal h2 {
+  margin: 0 0 10px;
+}
+.goal .wide strong,
+.goal .wide b {
+  font-size: 14px;
+}
+.goal progress,
+.goal-data progress {
+  height: 7px;
+  margin: 12px 0 5px;
+  background: var(--edge);
+}
+.goal progress::-webkit-progress-bar,
+.goal-data progress::-webkit-progress-bar {
+  background: var(--edge);
+}
+.goal .line .link {
+  font-size: 14px;
+}
+.expenses .entry {
+  padding: 17px 0;
+  min-height: 74px;
+  width: 100%;
+  text-align: left;
+}
+.expenses .entry.selected {
+  background: var(--soft);
+  padding-inline: 10px;
+}
+.expenses .entry .right {
+  max-width: 42%;
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+}
+.expenses .entry .right b {
+  font-variant-numeric: tabular-nums;
+}
+.expenses .entry small:empty {
+  display: none;
+}
+.expenses .entry .grow small {
+  margin-top: 4px;
+}
+.quiet {
+  text-align: center;
+  margin: 20px auto;
+  max-width: 325px;
+}
+.quiet svg {
+  color: var(--gold-ink);
+}
+.quiet h2 {
+  margin: 12px 0;
+}
+.quiet p {
+  font-size: 14px;
+  color: var(--muted);
+}
+.source {
+  display: grid;
+  gap: 8px;
+}
+.pay-existing label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pay-existing select {
+  width: 57%;
+  max-width: 230px;
+  padding: 8px 10px;
+  font-size: 16px;
+}
+.editor .grid2 input[type='date'],
+.editor .grid2 input[type='time'] {
+  padding-inline: 6px;
+}
+.expense-editor {
+  --gap: 11px;
+}
+.expense-editor .fold > summary {
+  min-height: 46px;
+}
+.editor .fold ~ .actions,
+.editor .effect + .actions {
+  margin-top: 0;
+}
+@media (max-width: 680px) {
+  .expense-editor label:not(.toggle) {
+    gap: 5px;
+  }
+  .expense-editor .toggle {
+    min-height: 38px;
+  }
+  .expense-editor .source {
+    gap: 5px;
+  }
+  .expense-editor .source .seg button {
+    min-height: 42px;
+  }
+  .expense-editor .effect {
+    font-size: 14px;
+  }
+  .expense-editor .effect small {
+    font-size: 12px;
+  }
+  .expense-editor .seg {
+    padding: 3px;
+  }
+  .expense-editor .seg button {
+    font-size: 13px;
+  }
+  .expense-editor .due-editor .box {
+    padding: 12px;
+  }
+  .editor .fold + .fold {
+    margin-top: 0;
+  }
+  .editor .fold:not([open]) + .fold {
+    margin-top: calc(-1 * var(--gap));
+  }
+}
+@media (max-width: 345px) {
+  .bottom button {
+    font-size: 10.5px;
+  }
+  .project-links button {
+    font-size: 10px;
+  }
+  .expense-editor .seg button {
+    font-size: 12px;
+  }
+  .expense-editor .split-funds .link {
+    font-size: 12px;
+  }
+  .pay-existing label {
+    font-size: 12px;
+  }
+}
+.source > .line > strong {
+  font-size: 14px;
+}
+.split-funds .link,
+.due-editor > .link {
+  font-size: 13px;
+  font-weight: 500;
+}
+.split-funds {
+  margin: -5px 0;
+}
+.due-editor {
+  display: grid;
+  gap: 12px;
+}
+.due-editor > .link {
+  justify-self: start;
+}
+.effect strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.reserve small {
+  margin-top: 6px;
+}
+.detail .figures {
+  gap: 0;
+  padding: 14px 0;
+  border-block: 1px solid var(--edge);
+}
+.detail .figures .pad {
+  border: none;
+  padding: 0 6px;
+  background: none;
+  border-radius: 0;
+}
+.detail .figures .pad + .pad {
+  border-left: 1px solid var(--edge);
+}
+.detail .head {
+  margin: 0;
+}
+.sheet-head {
+  gap: 8px;
+}
+.sheet-head .round:first-child {
+  margin-left: -10px;
+}
+.sheet-head .round:last-child {
+  margin-right: -10px;
+}
+.sheet-head h2 {
+  font-size: 23px;
+}
+dialog form.stack > .actions {
+  border-top: 1px solid var(--edge);
+  margin-top: -5px;
+  padding: 12px 0 max(8px, env(safe-area-inset-bottom));
+}
+dialog .error {
+  flex-shrink: 0;
+}
+dialog[open] {
+  scroll-padding: 84px 0 96px;
+}
+.project-links {
+  display: flex;
+  justify-content: space-evenly;
+  padding: 8px 0 24px;
+  border-bottom: 1px solid var(--edge);
+  margin: 0 0 4px;
+}
+.project-links button {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  gap: 8px;
+  flex: 1;
+  font-size: 14px;
+  font-weight: 500;
+}
+.project-links span {
+  display: grid;
+  place-items: center;
+  background: var(--pale);
+  color: var(--accent);
+  border-radius: 50%;
+  width: 50px;
+  height: 50px;
+}
+.library-header {
+  gap: 0;
+}
+.library-header .round:last-child {
+  margin-right: -10px;
+}
+.configure-project {
+  align-self: center;
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+.guest-filters small {
+  margin-top: 14px;
+}
+@media (min-width: 941px) {
+  .home .hero {
+    min-height: clamp(220px, 19vw, 360px);
+  }
+  .home .balance-cover {
+    display: flex;
+    align-items: center;
+    padding: 20px 24px;
+    gap: 20px;
+  }
+  .home .balance-link {
+    padding: 0;
+    flex: 1;
+  }
+  .home .rings {
+    display: none;
+  }
+  .home .balance-links {
+    border: 0;
+  }
+  .home .balance-links button {
+    flex-direction: column;
+    min-width: 86px;
+    padding: 0 10px;
+  }
+  .home .amount {
+    font-size: 36px;
+  }
+  .finance > .balance-cover {
+    padding: 26px 30px 6px;
+  }
+  .finance > .balance-cover .rings {
+    width: 160px;
+    height: 120px;
+  }
+  .finance .actions-pair {
+    margin: 4px 0 10px;
+  }
+  .folders small {
+    display: block;
+    margin-top: 22px;
+  }
+  .folders > .current {
+    border-radius: 10px;
+  }
+  .sidebar .folders > .current {
+    color: var(--accent);
+    background: var(--pale);
+  }
+  .profile-btn {
+    margin-top: auto;
+  }
+}
+@media (max-width: 1179px) {
+  .under-panel {
+    display: block;
+  }
+}
+@media (max-width: 940px) {
+  header {
+    min-height: calc(70px + env(safe-area-inset-top));
+    height: auto;
+    padding-top: calc(10px + env(safe-area-inset-top));
+  }
+  header .project-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100vw - 155px);
+    min-height: 44px;
+  }
+  header .project-title span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding-bottom: 3px;
+  }
+  header .tools .round {
+    background: none;
+    border: 0;
+  }
+  header .avatar,
+  .hero .avatar {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+  .hero {
+    border-radius: 0;
+    min-height: calc(228px + env(safe-area-inset-top));
+    padding: calc(16px + env(safe-area-inset-top)) var(--pad) 26px;
+  }
+  .hero .brand {
+    font-size: 40px;
+  }
+  .hero .cover-caption {
+    align-items: center;
+  }
+  .hero .round[aria-label='Cambiar portada'] {
+    color: #fffdf9;
+    border: 0;
+    background: none;
+    backdrop-filter: none;
+    align-self: flex-end;
+    margin-right: -9px;
+  }
+  .hero .event-date {
+    font-size: 13px;
+    gap: 6px;
+    max-width: 100%;
+  }
+  .home .balance-cover {
+    margin: -18px 0 0;
+  }
+  .home-sections {
+    grid-template-columns: 1fr;
+    gap: 0;
+    margin-top: 0;
+  }
+  .balance-cover {
+    padding: 18px 19px 0;
+  }
+  .balance-link {
+    padding-bottom: 12px;
+  }
+  .balance-link .amount {
+    font-size: clamp(31px, 9.2vw, 40px);
+  }
+  .balance-links button {
+    gap: 6px;
+    min-height: 53px;
+    font-size: 13.5px;
+  }
+  .balance-links button svg[width] {
+    width: 18px;
+    height: 18px;
+  }
+  .rings {
+    right: 8px;
+    top: 4px;
+    height: 90px;
+    width: 99px;
+    opacity: 0.9;
+  }
+  .balance-cover:has(.long-amount) .rings {
+    display: none;
+  }
+  .balance-link.long-amount .amount {
+    font-size: clamp(24px, 7.2vw, 34px);
+  }
+  .home-sections .head {
+    margin: 17px 0 3px;
+  }
+  .fund-line > div + div {
+    padding-left: 11px;
+  }
+  .fund-line strong {
+    font-size: 14px;
+    line-height: 1.4;
+    max-width: 100%;
+  }
+  .bottom {
+    padding: 6px 5px calc(7px + env(safe-area-inset-bottom));
+    background: var(--paper);
+  }
+  .bottom button {
+    font-size: 11.5px;
+  }
+  .bottom .fab {
+    top: 8px;
+    width: 48px;
+    height: 48px;
+    min-height: 48px;
+    margin-left: -24px;
+    box-shadow: none;
+    border: 0;
+  }
+  .bottom .active svg {
+    stroke-width: 2.2;
+  }
+  .toast {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    padding: 9px 16px;
+    pointer-events: none;
+  }
+  .agenda > .seg button {
+    font-size: 13px;
+    padding-inline: 3px;
+  }
+  .project-links {
+    margin: 0 -7px;
+    padding: 5px 0 19px;
+  }
+  .project-links button {
+    font-size: 12px;
+  }
+  .quick button {
+    padding: 10px 11px;
+  }
+}
+@media (max-width: 385px) {
+  .balance-cover {
+    padding: 16px 15px 0;
+  }
+  .hero .brand {
+    font-size: 37px;
+  }
+  .quick button {
+    font-size: 13px;
+    gap: 8px;
+  }
+  .agenda > .seg button {
+    font-size: 12px;
+  }
+  .project-links button {
+    font-size: 11.5px;
+  }
+  .sheet-head h2 {
+    font-size: 21px;
+  }
+  .balance-links button {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: lift 0.16s ease-out;
+  }
+  @keyframes lift {
+    from {
+      transform: translateY(10px);
+      opacity: 0;
+    }
   }
 }

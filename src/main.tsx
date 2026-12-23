@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useState, useRef, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   onAuthStateChanged,
@@ -37,30 +37,17 @@ import {
   PiggyBank,
   FileText,
   Image,
-  Save,
+  Target,
 } from 'lucide-react'
 import { api, auth, demo, message, pref } from './client'
-import {
-  AppContext,
-  Empty,
-  Head,
-  Icon,
-  Row,
-  Sheet,
-  Status,
-  useApp,
-  useAsset,
-  Progress,
-  Update,
-  type Context,
-  type Modal,
-} from './ui'
+import { AppContext, Head, Row, Sheet, useApp, useAsset, Update, type Context, type Modal } from './ui'
 import {
   live,
   blank,
   uid,
   types,
   balances,
+  statement,
   upcoming,
   today,
   stamp,
@@ -72,10 +59,10 @@ import {
   type Item,
 } from './domain'
 import { Editor, Detail } from './records'
-import { Finance, MoneyModal } from './finance'
-import { Agenda, TaskList, Project, Shared, SearchPanel, Library } from './project'
+import { Finance, MoneyModal, Rings, freeLabel } from './finance'
+import { Agenda, Project, Shared, SearchPanel, Library } from './project'
 import { Profile } from './profile'
-import { Planner } from './plan'
+const Planner = lazy(() => import('./plan').then((m) => ({ default: m.Planner })))
 import './style.css'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/playfair-display'
@@ -157,7 +144,6 @@ function Auth({
       <div className="login-photo">
         <div>
           <Brand />
-          <p>Nuestro espacio privado para la boda y lo que sigue.</p>
         </div>
       </div>
       <div className="login-side">
@@ -277,7 +263,7 @@ function Auth({
             <small>
               {create
                 ? 'Si recibiste una invitación, usa ese mismo correo para acceder.'
-                : 'Solo Rafa y Deyi, cada quien con su cuenta. El acceso de invitados es por invitación.'}
+                : 'Espacio privado · Acceso por invitación'}
             </small>
           </div>
           {demo && <small>Entorno de pruebas local</small>}
@@ -288,7 +274,7 @@ function Auth({
 }
 const mainPages = ['Inicio', 'Finanzas', 'Proyecto', 'Agenda']
 const icons = [House, Wallet, Folder, Calendar]
-const moduleIcons = [Users, Map, Store, Clock, Lightbulb, CheckCircle]
+const moduleIcons = [Users, Map, Store, Lightbulb]
 function ProjectButton() {
   const { project, show } = useApp()
   return (
@@ -344,11 +330,7 @@ function Sidebar() {
         {mainPages.map((p, i) => {
           const I = icons[i]
           return (
-            <button
-              className={p === page || (p === 'Proyecto' && !mainPages.includes(page)) ? 'current' : ''}
-              onClick={() => nav(p)}
-              key={p}
-            >
+            <button className={p === page ? 'current' : ''} onClick={() => nav(p)} key={p}>
               <I />
               {p}
             </button>
@@ -356,25 +338,24 @@ function Sidebar() {
         })}
       </div>
       <div className="folders">
-        <small>CARPETAS</small>
-        <button onClick={() => nav('Proyecto', '', '')}>
-          <ChevronDown />
-          {project.title}
-        </button>
-        {folders()}
-        {['Invitados', 'Plano', 'Proveedores', 'Cronograma', 'Ideas', 'Tareas'].map((p, i) => {
+        {project.modules?.some((m) => !['Cronograma', 'Tareas'].includes(m)) && <small>ORGANIZAR</small>}
+        {['Invitados', 'Plano', 'Proveedores', 'Ideas'].map((p, i) => {
           const I = moduleIcons[i]
           return (
             project.modules?.includes(p) && (
-              <div className="tree" key={p}>
-                <button onClick={() => (['Cronograma', 'Tareas'].includes(p) ? nav('Agenda', p) : nav(p))}>
-                  <I />
-                  {p}
-                </button>
-              </div>
+              <button className={page === p ? 'current' : ''} key={p} onClick={() => nav(p, '')}>
+                <I />
+                {p}
+              </button>
             )
           )
         })}
+        {list.some((i) => i.kind === 'folder') && (
+          <>
+            <small>CARPETAS</small>
+            {folders()}
+          </>
+        )}
       </div>
       <div className="profile-btn">
         <UserButton />
@@ -390,19 +371,53 @@ function Sidebar() {
   )
 }
 function Home() {
-  const { project, nav, show, list, rows, s, open, create } = useApp()
-  const cover = useAsset(project.files?.[0], false),
-    balance = balances(rows),
-    has = rows.some((i) => ['opening', 'saving', 'payment'].includes(i.kind) && !i.draft)
-  const due = upcoming(list)[0],
-    tasks = list.filter((i) => i.kind === 'task'),
-    day = today(project.zone),
-    days = project.date ? Math.round((Date.parse(project.date) - Date.parse(day)) / 86400000) : 0
-  const guests = list.filter((i) => i.kind === 'guest'),
-    ideas = list.filter((i) => i.kind === 'idea').sort((a, b) => b.time - a.time),
-    plan = getPlan(list, project)
-  const done = tasks.filter((i) => i.done).length,
-    pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0
+  const { project, nav, show, list, rows, s, open, create, save, busy } = useApp()
+  const cover = useAsset(project.files?.[0], false)
+  const day = today(project.zone)
+  const days = project.date ? Math.round((Date.parse(project.date) - Date.parse(day)) / 86400000) : 0
+  const countdown =
+    days === 0
+      ? '¡Es hoy!'
+      : days === 1
+        ? 'Falta un día'
+        : days === -1
+          ? 'Fue ayer'
+          : days > 0
+            ? 'Faltan ' + days + ' días'
+            : 'Hace ' + -days + ' días'
+  const balance = balances(rows)
+  const has = rows.some((i) => ['saving', 'payment', 'opening'].includes(i.kind) && !i.draft)
+  const enabled = (m: string) => project.modules?.includes(m)
+  const guests = list.filter((i) => i.kind === 'guest')
+  const plan = getPlan(list, project)
+  const tasks = enabled('Tareas') ? list.filter((i) => i.kind === 'task') : []
+  const pending = tasks.filter((t) => !t.done)
+  const ideas = list.filter((i) => i.kind === 'idea').sort((a, b) => b.time - a.time)
+  const due = upcoming(list)[0]
+  const unscheduled = due
+    ? undefined
+    : list.find((i) => i.kind === 'expense' && !i.draft && (statement(list, i).remaining || 0) > 0)
+  const entries = [
+    ...pending
+      .filter((t) => t.date)
+      .map((item) => ({
+        item,
+        date: item.date!,
+        detail: [item.hour, item.person !== 'Sin asignar' && item.person].filter(Boolean).join(' · '),
+        amount: 0,
+      })),
+    ...(due ? [{ item: due.expense, date: due.date, detail: due.title, amount: due.amount }] : []),
+  ].sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount)
+  const upcomingItems = entries.slice(0, 3)
+  if (due && !upcomingItems.some((e) => e.amount)) upcomingItems.push(entries.find((e) => e.amount)!)
+  if (unscheduled)
+    upcomingItems.push({
+      item: unscheduled,
+      date: '',
+      amount: statement(list, unscheduled).remaining!,
+      detail: 'Sin fecha',
+    })
+  const visible = project.modules?.some((m) => ['Invitados', 'Plano', 'Ideas', 'Tareas'].includes(m))
   return (
     <div className="split">
       <div className="content home">
@@ -410,7 +425,7 @@ function Home() {
           className="hero"
           style={{
             backgroundImage:
-              'linear-gradient(0deg,rgba(12,24,18,.72),rgba(20,28,21,.1) 90%),url("' +
+              'linear-gradient(0deg,rgba(12,24,18,.82),rgba(20,28,21,.06) 72%,rgba(12,24,18,.32)),url("' +
               (cover || '/portada.webp') +
               '")',
             backgroundPosition: 'center ' + (project.position ?? 37) + '%',
@@ -420,141 +435,168 @@ function Home() {
             <ProjectButton />
             <MobileTools />
           </div>
-          <div className="line">
+          <div className="line cover-caption">
             <div>
               <Brand />
-              {project.date ? (
-                <button className="date-btn" onClick={() => show('Editar', project)}>
-                  {days > 0
-                    ? 'Faltan ' + days + ' días'
-                    : days === 0
-                      ? '¡Es hoy!'
-                      : 'Hace ' + Math.abs(days) + ' días'}{' '}
-                  <span>· &nbsp;{dateText(project.date, true)}</span>
-                </button>
-              ) : (
-                <button className="glass" onClick={() => show('Editar', project)}>
-                  <Plus size={16} />
-                  Agregar fecha
-                </button>
-              )}
+              <button className="event-date" onClick={() => show('Editar', project)}>
+                {project.date ? (
+                  <>
+                    <b>{countdown}</b>
+                    <span>·</span>
+                    {dateText(project.date, true)}
+                  </>
+                ) : (
+                  <>
+                    <Calendar size={16} />
+                    Agregar fecha
+                  </>
+                )}
+              </button>
             </div>
             <button className="round" aria-label="Cambiar portada" onClick={() => show('Portada', project)}>
-              <Camera />
+              <Camera size={18} />
             </button>
           </div>
         </div>
-        <Update />
-        <div className="duo balance-cards">
-          <div className="savings">
-            <button className="line wide" onClick={() => nav('Finanzas', 'Resumen')}>
-              Ahorro total de ambos <ChevronRight />
+        <div className="balance-cover">
+          <button
+            className={'balance-link' + (money(balance.total).length > 10 ? ' long-amount' : '')}
+            onClick={() => nav('Finanzas', 'Ahorros')}
+          >
+            <span>
+              Nuestro ahorro <ChevronRight size={16} />
+            </span>
+            <b className="amount">{money(balance.total)}</b>
+            {has && balance.total !== balance.free && <small>{freeLabel(balance.free)}</small>}
+          </button>
+          <Rings />
+          <div className="balance-links">
+            <button onClick={() => create(has ? 'saving' : 'opening')}>
+              <Plus />
+              {has ? 'Aportar' : 'Registrar saldo inicial'}
             </button>
-            <button className="amount" onClick={() => show('Movimientos')}>
-              {money(balance.total)}
+            <button onClick={() => create('expense')}>
+              <Receipt />
+              Gasto
             </button>
-            {has ? (
-              <div className="trio">
-                {['Rafa', 'Deyi', 'Conjunto'].map((f, i) => (
-                  <button key={f} onClick={() => show('Movimientos')}>
-                    <small>{f}</small>
-                    {money(balance.byFund[i])}
-                  </button>
+            {has && (
+              <button onClick={() => nav('Finanzas', 'Metas')}>
+                <Target />
+                Metas
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="home-sections">
+          <section>
+            <Head title="Lo que sigue" action="Ver agenda" click={() => nav('Agenda', 'Hoy')} />
+            {upcomingItems.length ? (
+              <div className="ledger">
+                {upcomingItems.map(({ item, date, detail, amount }) => (
+                  <div key={item.id} className="line pending-row">
+                    {amount ? (
+                      <span className="due-icon">
+                        <Receipt />
+                      </span>
+                    ) : (
+                      <button
+                        className="round finish"
+                        aria-label={'Completar ' + item.title}
+                        disabled={busy}
+                        onClick={() => save([{ ...item, done: true }], false)}
+                      >
+                        <i className="check" />
+                      </button>
+                    )}
+                    <button className="line grow" onClick={() => open(item)}>
+                      <span className="grow">
+                        <strong>{item.title}</strong>
+                        <small className={date && date < day ? 'danger' : ''}>
+                          {!date
+                            ? 'Por pagar'
+                            : date === day
+                              ? 'Hoy'
+                              : (date < day ? 'Vencido · ' : '') + dateText(date)}
+                          {detail && ' · ' + detail}
+                        </small>
+                      </span>
+                      {!!amount && <b>{money(amount)}</b>}
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
                 ))}
               </div>
             ) : (
-              <>
-                <small>Aún no hay saldos registrados.</small>
-                <button className="btn gold wide" onClick={() => create('opening')}>
-                  <Plus /> Registrar saldo inicial
-                </button>
-              </>
+              <div className="empty-line">
+                <p>{pending.length ? 'Hay tareas sin fecha.' : 'Sin pendientes con fecha.'}</p>
+                {enabled('Tareas') && (
+                  <button
+                    className="link"
+                    onClick={() => (pending.length ? nav('Agenda', 'Tareas') : create('task'))}
+                  >
+                    {pending.length ? 'Ver tareas' : '+ Tarea'}
+                  </button>
+                )}
+              </div>
             )}
-          </div>
-          <button className="card pad next" onClick={() => (due ? open(due.expense) : show('Gasto o pago'))}>
-            <span className="line">
-              <Icon icon={Receipt} gold />
-              <span className="grow">
-                <small>Próximo pago</small>
-                <strong>{due ? due.expense.title + ' · ' + due.title : 'Sin pagos próximos'}</strong>
-                {!due && <small>Los vencimientos aparecerán aquí al registrar gastos.</small>}
-              </span>
-              <ChevronRight size={16} />
-            </span>
-            {due && (
-              <span className="line payment-sum">
-                <b>{money(due.amount)}</b>
-                <small>Vence {dateText(due.date)}</small>
-                <Status value="Pendiente" />
-              </span>
-            )}
-          </button>
-        </div>
-        <div className="duo lower">
-          <div>
-            <Head title="Tareas de hoy" action="Ver agenda" click={() => nav('Agenda', 'Hoy')} />
-            <TaskList items={list} day={day} />
-          </div>
-          <div>
+          </section>
+          <section>
             <Head title={project.title} action="Ver proyecto" click={() => nav('Proyecto', '', '')} />
-            <div className="grid2">
-              {project.modules?.includes('Invitados') && (
-                <div className="card">
-                  <Row
-                    icon={Users}
-                    title={guests.filter((i) => i.status === 'Confirmado').length + ' de ' + guests.length}
-                    info="Invitados confirmados"
-                    onClick={() => nav('Invitados')}
-                    end={false}
-                  />
-                </div>
+            <div className="ledger highlights">
+              {enabled('Invitados') && (
+                <Row
+                  icon={Users}
+                  title="Invitados"
+                  info={
+                    guests.length
+                      ? guests.filter((i) => i.status === 'Confirmado').length +
+                        ' de ' +
+                        guests.length +
+                        ' confirmados'
+                      : 'Crear lista'
+                  }
+                  onClick={() => nav('Invitados')}
+                />
               )}
-              {project.modules?.includes('Plano') && (
-                <div className="card">
-                  <Row
-                    icon={Map}
-                    title="Plano activo"
-                    info={plan?.title || 'Crear plano'}
-                    onClick={() => nav('Plano')}
-                    end={false}
-                  />
-                </div>
+              {enabled('Plano') && (
+                <Row
+                  icon={Map}
+                  title="Plano de mesas"
+                  info={plan?.title || 'Organizar lugares'}
+                  onClick={() => nav('Plano', '')}
+                />
               )}
-              {project.modules?.includes('Ideas') && (
-                <div className="card">
-                  <Row
-                    icon={Lightbulb}
-                    gold
-                    title="Últimas ideas"
-                    info={ideas[0]?.title || 'Agregar idea'}
-                    onClick={() => nav('Ideas')}
-                    end={false}
-                  />
-                </div>
+              {enabled('Ideas') && (
+                <Row
+                  icon={Lightbulb}
+                  title="Ideas"
+                  info={ideas[0]?.title || 'Guardar inspiración'}
+                  onClick={() => nav('Ideas')}
+                />
               )}
-              {project.modules?.includes('Tareas') && (
-                <div className="card">
-                  <Row
-                    icon={CheckCircle}
-                    title={'Progreso ' + pct + '%'}
-                    info={
-                      <>
-                        <Progress n={pct} total={100} />
-                        {done} de {tasks.length} tareas
-                      </>
-                    }
-                    onClick={() => nav('Agenda', 'Tareas')}
-                    end={false}
-                  />
-                </div>
+              {enabled('Tareas') && (
+                <Row
+                  icon={CheckCircle}
+                  title="Tareas"
+                  info={
+                    tasks.length
+                      ? tasks.length - pending.length + ' de ' + tasks.length + ' completas'
+                      : 'Crear lista'
+                  }
+                  onClick={() => nav('Agenda', 'Tareas')}
+                />
+              )}
+              {!visible && (
+                <Row icon={Folder} title="Notas y archivos" onClick={() => nav('Proyecto', '', '')} />
               )}
             </div>
-          </div>
+          </section>
         </div>
+        <Update />
       </div>
       <aside className="pane desktop">
-        <h2>Actividad reciente</h2>
-        {s.history.slice(0, 5).map((h, i) => {
+        <Head title="Actividad" action="Ver todo" click={() => show('Historial')} />
+        {s.history.slice(0, 6).map((h, i) => {
           const item = rows.find((v) => v.id === h.id)
           return (
             <Row
@@ -568,33 +610,76 @@ function Home() {
             </Row>
           )
         })}
-        <Head title="Últimas ideas" />
-        {ideas.length ? (
-          <Library items={ideas.slice(0, 4)} view="Cuadrícula" />
-        ) : (
-          <Empty
-            title="Sin ideas todavía"
-            icon={Lightbulb}
-            button="Agregar idea"
-            click={() => create('idea')}
-          />
+        {enabled('Ideas') && ideas.some((i) => i.files?.length) && (
+          <>
+            <Head title="Inspiración" />
+            <Library items={ideas.filter((i) => i.files?.length).slice(0, 4)} view="Galería" />
+          </>
         )}
       </aside>
     </div>
   )
 }
+
 const choices: [Kind, string, typeof Plus, string?][] = [
-  ['saving', 'Aportación a un fondo', PiggyBank],
-  ['transfer', 'Entre fondos o ubicaciones', ArrowRightLeft],
-  ['expense', 'Ticket, pendiente o pago', Receipt],
-  ['note', 'Texto, listas e imágenes', FileText],
-  ['idea', 'Para discutir o decidir', Lightbulb, 'Ideas'],
-  ['file', 'Una foto basta', Image],
-  ['task', 'Pendiente con fecha', CheckCircle, 'Tareas'],
-  ['guest', 'Persona o acompañantes', Users, 'Invitados'],
+  ['saving', 'Ahorro', PiggyBank],
+  ['expense', 'Gasto o pago', Receipt],
+  ['goal', 'Meta', Target],
+  ['transfer', 'Transferencia', ArrowRightLeft],
+  ['task', 'Tarea', CheckCircle, 'Tareas'],
+  ['event', 'Actividad', Clock, 'Cronograma'],
+  ['note', 'Nota', FileText],
+  ['file', 'Fotos o archivo', Image],
+  ['idea', 'Idea', Lightbulb, 'Ideas'],
+  ['folder', 'Carpeta', Folder],
+  ['guest', 'Invitado', Users, 'Invitados'],
+  ['vendor', 'Proveedor', Store, 'Proveedores'],
 ]
+function QuickAdd() {
+  const { project, create, page, folder, list } = useApp()
+  const priority: Record<string, Kind[]> = {
+    Inicio: ['saving', 'expense', 'task', 'note', 'idea', 'guest'],
+    Proyecto: ['note', 'file', 'folder', 'idea', 'guest', 'vendor'],
+    Finanzas: ['saving', 'expense', 'goal', 'transfer'],
+    Agenda: ['task', 'event', 'expense', 'note'],
+    Proveedores: ['vendor', 'expense', 'task'],
+    Invitados: ['guest', 'task'],
+    Ideas: ['idea', 'file', 'note'],
+  }
+  const first = priority[page] || priority.Inicio
+  const allowed = choices.filter((c) => !c[3] || project.modules?.includes(c[3]))
+  function group(main: boolean) {
+    return (
+      <div className="quick">
+        {allowed
+          .filter((c) => first.includes(c[0]) === main)
+          .sort((a, b) => first.indexOf(a[0]) - first.indexOf(b[0]))
+          .map(([k, label, I]) => (
+            <button key={k} onClick={() => create(k)}>
+              <I />
+              {label}
+            </button>
+          ))}
+      </div>
+    )
+  }
+  return (
+    <>
+      <p className="caption-context">
+        {[project.title, page === 'Proyecto' && list.find((i) => i.id === folder)?.title]
+          .filter(Boolean)
+          .join(' / ')}
+      </p>
+      {group(true)}
+      <details className="fold">
+        <summary>Más opciones</summary>
+        {group(false)}
+      </details>
+    </>
+  )
+}
 function Dialogs() {
-  const { modal, show, create, project, nav, target, error, busy, rows } = useApp()
+  const { modal, show, create, back, project, nav, target, error, busy, rows } = useApp()
   if (!modal) return null
   const close = () => {
     if (!busy) show('')
@@ -604,69 +689,24 @@ function Dialogs() {
       ? target.rev
         ? 'Editar ' + types[target.kind].toLowerCase()
         : target.kind === 'expense'
-          ? target.draft
-            ? 'Guardar para después'
-            : target.status === 'paid'
-              ? 'Ya pagué'
-              : 'Registrar gasto pendiente'
-          : types[target.kind]
+          ? 'Nuevo gasto'
+          : target.kind === 'saving' && target.goal
+            ? 'Aportar a la meta'
+            : target.kind === 'goal'
+              ? 'Nueva meta'
+              : types[target.kind]
       : modal === 'Detalle' && target
         ? types[target.kind]
         : modal
   return (
-    <Sheet title={title} close={close}>
-      {error && (
+    <Sheet title={title} close={close} back={back}>
+      {error && modal !== 'Editar' && (
         <div role="alert" className="error">
           {error}
         </div>
       )}
       {modal === 'Agregar' ? (
-        <>
-          <div className="context-bar">
-            <div>
-              <small>Se guardará en</small>
-              <strong>{project.title}</strong>
-            </div>
-            <button className="btn" onClick={() => show('Proyectos')}>
-              Cambiar
-              <ChevronDown />
-            </button>
-          </div>
-          <div className="grid2 quick">
-            {choices.map(
-              ([k, desc, I, module]) =>
-                (!module || project.modules?.includes(module)) && (
-                  <button
-                    className="card"
-                    key={k}
-                    onClick={() => (k === 'expense' ? show('Gasto o pago') : create(k))}
-                  >
-                    <Icon icon={I} />
-                    <strong>{k === 'expense' ? 'Gasto o pago' : types[k]}</strong>
-                    <small>{desc}</small>
-                  </button>
-                ),
-            )}
-          </div>
-        </>
-      ) : modal === 'Gasto o pago' ? (
-        <div className="stack">
-          {[
-            ['Guardar para después', 'Una foto basta. Queda como borrador.'],
-            ['Registrar gasto pendiente', 'Contrato o vencimiento. No descuenta todavía.'],
-            ['Ya pagué', 'Registra la ficha y su pago en un solo paso.'],
-          ].map(([t, d], i) => (
-            <div className="card" key={t}>
-              <Row
-                icon={[Save, Clock, CheckCircle][i]}
-                title={t}
-                info={d}
-                onClick={() => create('expense', { draft: !i, status: i === 2 ? 'paid' : '' })}
-              />
-            </div>
-          ))}
-          <small>Si falta el importe o el origen del pago, se guarda como borrador.</small>
-        </div>
+        <QuickAdd />
       ) : modal === 'Proyectos' ? (
         <div className="stack">
           {rows
@@ -709,13 +749,13 @@ function Workspace({ initial }: { initial: Space }) {
     [page, goto] = useState('Inicio'),
     [folder, locate] = useState(''),
     [tabs, select] = useState<Record<string, string>>({}),
-    [modal, popup] = useState<Modal>(''),
-    [target, focus] = useState<Item>(),
+    [sheets, stack] = useState<{ modal: Modal; target?: Item }[]>([]),
     [busy, wait] = useState(false),
     [error, fail] = useState(''),
     [toast, tip] = useState(''),
     [updated, time] = useState(new Date()),
     [theme, changeTheme] = useState(pref('theme') || 'Sistema')
+  const { modal, target } = sheets.at(-1) || { modal: '' as Modal, target: undefined }
   const pending = useRef(false),
     retry = useRef({ body: '', op: '' }),
     positions = useRef<Record<string, number>>({})
@@ -728,8 +768,16 @@ function Workspace({ initial }: { initial: Space }) {
   const tab = tabs[page] || ''
   function show(m: Modal, item?: Item) {
     fail('')
-    popup(m)
-    focus(item)
+    stack((prev) => {
+      if (!m) return []
+      const index = prev.findIndex((entry) => entry.modal === m && entry.target?.id === item?.id)
+      return [...(index >= 0 ? prev.slice(0, index) : prev), { modal: m, target: item }]
+    })
+  }
+  function back() {
+    if (pending.current) return
+    fail('')
+    stack((prev) => prev.slice(0, -1))
   }
   function nav(p: string, t?: string, f?: string, id?: string) {
     if (
@@ -738,16 +786,22 @@ function Workspace({ initial }: { initial: Space }) {
       !confirm('Hay cambios del plano sin guardar. ¿Salir y perderlos?')
     )
       return
-    positions.current[page + folder] = window.scrollY
+    const positionKey = (section: string, part: string, dir: string) => [section, part, dir].join('/')
+    const previous = positionKey(page, tab, folder)
+    const next = positionKey(p, t ?? tabs[p] ?? '', f ?? folder)
+    positions.current[previous] = window.scrollY
     if (id) {
       choose(id)
       pref('project', id)
     }
     if (f != null) locate(f)
     if (t != null) select((old) => ({ ...old, [p]: t }))
+    tip('')
     goto(p)
     show('')
-    requestAnimationFrame(() => window.scrollTo(0, positions.current[p + (f ?? folder)] || 0))
+    requestAnimationFrame(() =>
+      window.scrollTo(0, previous === next || id ? 0 : positions.current[next] || 0),
+    )
   }
   function open(i: Item) {
     if (i.kind === 'shortcut') {
@@ -785,7 +839,12 @@ function Workspace({ initial }: { initial: Space }) {
       set(data)
       time(new Date())
       retry.current = { body: '', op: '' }
-      if (close) show('')
+      if (close) {
+        const origin = sheets.at(-2)
+        if (body.action === 'save' && modal === 'Editar' && origin?.modal === 'Detalle')
+          stack((prev) => prev.slice(0, -1))
+        else show('')
+      }
       if (body.action !== 'read' && close && page !== 'Plano') tip('Guardado')
       return true
     } catch (e) {
@@ -821,9 +880,28 @@ function Workspace({ initial }: { initial: Space }) {
     pref('theme', theme)
   }, [theme])
   useEffect(() => {
-    const timer = setTimeout(() => tip(''), 2400)
+    const timer = setTimeout(() => tip(''), 1800)
     return () => clearTimeout(timer)
   }, [toast])
+  // A single history entry keeps the phone's back gesture inside the open sheet.
+  const sheetOpen = !!modal
+  const sheetCount = useRef(0)
+  sheetCount.current = sheets.length
+  useEffect(() => {
+    if (!sheetOpen) return
+    const push = () => history.pushState({ plannerSheet: true }, '')
+    if (!history.state?.plannerSheet) push()
+    function pop() {
+      if (!sheetCount.current) return
+      if (sheetCount.current > 1 || pending.current) push()
+      back()
+    }
+    window.addEventListener('popstate', pop)
+    return () => {
+      window.removeEventListener('popstate', pop)
+      if (history.state?.plannerSheet) history.back()
+    }
+  }, [sheetOpen])
   const value: Context = {
     s,
     project,
@@ -833,6 +911,7 @@ function Workspace({ initial }: { initial: Space }) {
     folder,
     tab,
     modal,
+    back: sheets.length > 1 ? back : undefined,
     target,
     nav,
     show,
@@ -859,11 +938,16 @@ function Workspace({ initial }: { initial: Space }) {
             {page !== 'Plano' && (
               <header className={page === 'Inicio' ? 'desktop' : ''}>
                 <div className="line">
-                  <h1>{page}</h1>
-                  {page === 'Proyecto' && (
-                    <span className="mobile">
-                      <ProjectButton />
-                    </span>
+                  {page === 'Proyecto' ? (
+                    <h1>
+                      <span className="desktop">{page}</span>
+                      <button className="mobile project-title" onClick={() => show('Proyectos')}>
+                        <span>{project.title}</span>
+                        <ChevronDown size={18} />
+                      </button>
+                    </h1>
+                  ) : (
+                    <h1>{page}</h1>
                   )}
                 </div>
                 <div className="desktop line">
@@ -897,17 +981,28 @@ function Workspace({ initial }: { initial: Space }) {
             ) : page === 'Agenda' ? (
               <Agenda />
             ) : page === 'Plano' ? (
-              <Planner key={project.id + tab} />
+              <Suspense
+                fallback={
+                  <p className="pad" role="status">
+                    Abriendo el plano…
+                  </p>
+                }
+              >
+                <Planner key={project.id + tab} />
+              </Suspense>
             ) : (
               <Project key={project.id + page + folder} />
             )}
           </main>
-          <nav className="bottom">
+          <nav className="bottom" aria-label="Principal">
             {mainPages.map((p, i) => {
               const I = icons[i]
               return (
                 <button
                   key={p}
+                  aria-current={
+                    p === page || (p === 'Proyecto' && !mainPages.includes(page)) ? 'page' : undefined
+                  }
                   className={p === page || (p === 'Proyecto' && !mainPages.includes(page)) ? 'active' : ''}
                   onClick={() => nav(p)}
                 >
@@ -917,7 +1012,7 @@ function Workspace({ initial }: { initial: Space }) {
               )
             })}
             <button className="fab" aria-label="Agregar" onClick={() => show('Agregar')}>
-              <Plus size={30} />
+              <Plus size={25} />
             </button>
           </nav>
           <Dialogs key={modal + target?.id} />
