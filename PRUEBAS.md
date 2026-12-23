@@ -1,0 +1,30 @@
+# Pruebas y límites
+
+## Comprobaciones ejecutadas
+
+Se usaron Node 24, Chrome con Playwright y los emuladores de Firebase Authentication, Firestore y Storage en Windows. Se usaron datos ficticios solo en los emuladores.
+
+| Historia | Evidencia |
+| --- | --- |
+| US01 y US13 | Registro con correo verificado, apertura con código, invitación por correo y entrada de la segunda cuenta desde otro contexto de navegador. Se comprobaron en lógica de servidor denegación, acceso exclusivo al cronograma y revocación. |
+| US02, US03 y US06 | Apertura de $35,000, aportación, transferencia, anticipo dividido, cancelación y reembolso. Saldo final de $36,000. Se verificaron el remanente del vencimiento, la conciliación por ubicaciones, el reenvío de la misma operación y el rechazo de un pago concurrente sin saldo. |
+| US04 y US05 | Creación de nota y carga de dos archivos en navegador. Se comprobaron conflictos de revisión y prevención de ciclos en carpetas. |
+| US07 y US11 | Distribución del 60%, aportaciones posteriores, consumo de una meta y tarifa con 80 confirmados, dos exentos y mínimo opcional. |
+| US08, US09 y US12 | En navegador se creó un jardín, una mesa con diez sillas y una asignación. Se descargaron PNG y PDF. En la lógica de asientos se usaron 100 personas y dos versiones, con intercambio y restauración sin sobrescribir. |
+| US10 | Reversión y restauración de movimientos, eliminación de descendientes y límite de 15 días exactos. |
+| US14 | La compilación incluye manifiesto, iconos, service worker y trabajo diario. La entrega de Web Push en un dispositivo real sigue pendiente. |
+| US15 | Se verificó la estructura del XLSX, la resolución de archivos del manifiesto ZIP y la recuperación del respaldo completo de prueba en un emulador vacío. Coincidieron ocho registros, dos originales y el saldo. |
+| US16 | El uso de Firebase MCP queda desactivado. No se conectó ningún asistente a los datos. |
+
+También se revisaron el inicio vacío, la agenda, las finanzas y el proyecto en Chrome, con vistas de 360, 390 y 1440 píxeles y los temas claro y oscuro. Se comprobó que el navegador no recibe las credenciales privadas de la API en el paquete compilado.
+
+En Firebase real se verificó la configuración del proveedor de correo y contraseña, el acceso de lectura de la cuenta de servicio y la denegación de consultas anónimas en Firestore, Storage y Realtime Database. No se creó la primera cuenta ni se sembraron ejemplos.
+
+## Límites de esta versión
+
+- El alta por invitación usa una lista de correos verificados. Para avisar al destinatario se ofrece el envío desde su cliente de correo y el menú Compartir. La app no utiliza un proveedor de correo transaccional.
+- El editor del plano permite coordenadas, capas, selección múltiple, contornos por puntos, calibración, iluminación y asignación por lista o silla. No incluye arrastre de personas desde una lista al lienzo, un catálogo de símbolos guardados ni renderizado de respaldo en servidor.
+- Las imágenes de una nota se muestran en sus adjuntos. La vista previa de HEIC depende del navegador. Los enlaces externos se guardan como enlaces sin extraer imágenes de otros sitios.
+- El servidor envía el conjunto autorizado al actualizar. La búsqueda y los filtros se resuelven en el dispositivo. Los límites de respuesta de la plataforma y la memoria del navegador condicionan el tamaño del historial y las exportaciones.
+- El trabajo de avisos es diario. La hora de una tarea se muestra en la agenda. No se garantiza entrega a una hora exacta.
+- Queda por probar el despliegue real de Vercel, el flujo de correo desde el dominio publicado, Safari en iPhone, los gestos físicos y los avisos instalados. La prueba de recuperación es aislada. La herramienta no importa en producción.
