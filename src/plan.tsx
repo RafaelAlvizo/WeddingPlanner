@@ -359,10 +359,12 @@ function Assign({
     [filter, choose] = useState('Sin asiento'),
     [picked, pick] = useState<string[]>([]),
     [more, add] = useState(0)
+  const { project } = useApp()
+  const guestList = (g: Item) => project.guestLists?.find((l) => l.id === g.guestList)?.title
   const free = t.seats.filter((s) => !s.guest).length + more
   const available = guests.filter(
     (g) =>
-      clean(g.title).includes(clean(q)) &&
+      clean([g.title, g.group, guestList(g)].join(' ')).includes(clean(q.trim())) &&
       (filter === 'Todos' ||
         (filter === 'Confirmados' && g.status === 'Confirmado') ||
         (filter === 'Sin asiento' && !seats(plan).some((s) => s.guest === g.id))),
@@ -373,14 +375,14 @@ function Assign({
         <div className="notice">
           {picked.length} de {free} seleccionados · {t.name}
         </div>
-        <Filter q={q} set={search} />
+        <Filter q={q} set={search} hint="Nombre, lista o grupo" />
         <Seg chips values={['Sin asiento', 'Confirmados', 'Todos']} value={filter} set={choose} />
         <div className="card">
           {available.map((g) => (
             <Row
               key={g.id}
               title={g.title}
-              info={g.status}
+              info={[guestList(g), g.status].filter(Boolean).join(' · ')}
               end={picked.includes(g.id) ? <Check /> : false}
               onClick={() =>
                 pick(

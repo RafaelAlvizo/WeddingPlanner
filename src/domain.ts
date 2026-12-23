@@ -1,6 +1,14 @@
 export const funds = ['Rafa', 'Deyi', 'Conjunto']
 export const modules = ['Invitados', 'Plano', 'Proveedores', 'Cronograma', 'Ideas', 'Tareas']
 export const decisions = ['Idea', 'En discusión', 'Aprobada', 'Confirmada', 'Descartada']
+export const taskStages = ['Por hacer', 'En curso', 'Hecha']
+export const assignees = ['Sin asignar', 'Rafa', 'Deyi', 'Ambos']
+export function stageOf(task: Item) {
+  return task.done ? 'Hecha' : task.status === 'En curso' ? 'En curso' : 'Por hacer'
+}
+export function setStage(task: Item, status: string): Item {
+  return { ...task, status, done: status === 'Hecha' }
+}
 export const types = {
   project: 'Proyecto',
   saving: 'Ahorro',
@@ -95,6 +103,8 @@ export type Item = {
   due?: string
   cancelled?: boolean
   expected?: number
+  guestLists?: { id: string; title: string }[]
+  guestList?: string
   group?: string
   minor?: boolean
   excluded?: boolean

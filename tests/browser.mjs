@@ -10,7 +10,7 @@ const base = 'http://127.0.0.1:5176',
   firestore = 'http://127.0.0.1:8080/emulator/v1/projects/demo-rafa-deyi/databases/(default)/documents',
   auth = 'http://127.0.0.1:9099/emulator/v1/projects/demo-rafa-deyi'
 await Promise.all([fetch(firestore, { method: 'DELETE' }), fetch(auth + '/accounts', { method: 'DELETE' })])
-const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
 page.setDefaultTimeout(15000)
 page.on('pageerror', (err) => console.error('JS', err.message))
 page.on('console', (m) => {
@@ -30,6 +30,13 @@ const shot = async (name) => {
   const size = await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth])
   console.log(name, size)
   assert.equal(size[0], size[1])
+  assert.ok(
+    await page.evaluate(() => {
+      const photo = document.querySelector('.home .hero'),
+        balance = document.querySelector('.home .balance-cover')
+      return !photo || !balance || photo.getBoundingClientRect().bottom <= balance.getBoundingClientRect().top
+    }),
+  )
 }
 async function account(p, name) {
   const email = name + '@example.com'
@@ -182,6 +189,171 @@ try {
   await btn('Proyecto')
   await see('Código de vestimenta')
   await shot('project')
+  await page.setViewportSize({ width: 360, height: 800 })
+  const choose = (label, value) =>
+    page.getByLabel(label, { exact: true }).filter({ visible: true }).first().selectOption({ label: value })
+  const settled = async () => {
+    await page.waitForFunction(() => !document.querySelector('main .inline-picker select:disabled'))
+  }
+  await btn('Ideas')
+  await btn('Nueva idea')
+  assert.equal(await page.locator('dialog[open]').count(), 0)
+  await fill('Título de la idea', 'Luces en el jardín')
+  await fill('Contenido de la idea', 'Colgar guirnaldas entre los árboles para la cena.')
+  await choose('Estado de Luces en el jardín', 'En discusión')
+  await see('Guardado')
+  await shot('idea-page')
+  await btn('Listo')
+  await see('Luces en el jardín')
+  await btn('Nueva idea')
+  await fill('Título de la idea', 'Canción de entrada')
+  await fill('Contenido de la idea', 'Elegir juntos una versión acústica.')
+  await btn('Fijar idea')
+  await page.goBack()
+  await see('Canción de entrada')
+  await choose('Estado de Canción de entrada', 'Aprobada')
+  await settled()
+  await shot('ideas')
+  await choose('Filtrar ideas', 'En discusión')
+  await see('Luces en el jardín')
+  assert.equal(await page.locator('.idea-row').count(), 1)
+  await choose('Filtrar ideas', 'Todas')
+  await fill('Buscar ideas', 'acustica')
+  assert.equal(await page.locator('.idea-row').count(), 1)
+  await fill('Buscar ideas', '')
+  await page.getByText('Canción de entrada', { exact: true }).click()
+  await btn('Siguiente')
+  await page.waitForFunction(() => document.querySelector('.idea-title')?.value === 'Luces en el jardín')
+  await btn('Anterior')
+  await page.waitForFunction(() => document.querySelector('.idea-title')?.value === 'Canción de entrada')
+  const lateWrite = page.waitForRequest(
+    (r) => r.url().endsWith('/api/planner') && r.postDataJSON()?.action === 'save',
+  )
+  await page.route(
+    '**/api/planner',
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 550))
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  await fill('Contenido de la idea', 'Nueva propuesta')
+  await lateWrite
+  await fill('Contenido de la idea', 'Nueva propuesta para las dos familias')
+  await btn('Listo')
+  await see('Nueva propuesta para las dos familias')
+  await btn('Nueva idea')
+  await btn('Listo')
+  await see('Canción de entrada')
+  assert.equal(await page.locator('.idea-row').count(), 2)
+  console.log('Ideas a pantalla completa, autoguardado, búsqueda, estados, navegación y filtros')
+  await btn('Volver a proyecto')
+  await btn('Invitados')
+  await btn('Nueva lista')
+  await btn('Crear lista')
+  await see('Lista A')
+  await btn('Elegir invitados existentes')
+  await page.getByText('Ana', { exact: true }).first().click()
+  await btn('Mover a Lista A')
+  await see('Lista A')
+  await btn('Renombrar lista')
+  await fill('Nuevo nombre de la lista', 'Familia')
+  await btn('Guardar nombre')
+  await see('Familia')
+  await btn('Nueva lista')
+  await fill('Nombre de la lista', 'Lista B')
+  await btn('Crear lista')
+  await see('Lista B')
+  await btn('Agregar invitado')
+  await fill('Nombre', 'Pablo')
+  await btn('Agregar acompañante')
+  await fill('Acompañante 1', 'Eva')
+  await btn('Guardar invitado')
+  await see('Pablo')
+  assert.equal(await page.locator('.guest-line').count(), 2)
+  await choose('Lista de invitados', 'Todos los invitados')
+  await choose('Asistencia de Pablo', 'Confirmado')
+  await settled()
+  await shot('guest-lists')
+  await choose('Lista de invitados', 'Familia')
+  assert.equal(await page.locator('.guest-line').count(), 1)
+  await see('Ana')
+  console.log('Listas con nombre, selección, acompañantes y respuestas')
+  await btn('Agenda')
+  await btn('Tareas')
+  async function ticket(title, person) {
+    await page.getByRole('textbox', { name: 'Nueva tarea', exact: true }).fill(title)
+    await choose('Responsable de la nueva tarea', person)
+    await btn('Guardar tarea')
+    await see(title)
+  }
+  await ticket('Apartar el salón', 'Rafa')
+  await ticket('Elegir flores', 'Deyi')
+  await ticket('Definir el menú', 'Ambos')
+  await choose('Estado de Elegir flores', 'En curso')
+  await settled()
+  await choose('Responsable de Apartar el salón', 'Deyi')
+  await settled()
+  await shot('tickets')
+  const dragTask = async (title, stage, mobile) => {
+    const handle = page.locator('.ticket').filter({ hasText: title }).locator('.grip')
+    await handle.scrollIntoViewIfNeeded()
+    const box = await handle.boundingBox()
+    const cdp = mobile ? await page.context().newCDPSession(page) : null
+    if (cdp) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: box.x + 15, y: box.y + 15 }],
+      })
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: box.x - 20, y: box.y + 8 }],
+      })
+    } else {
+      await page.mouse.move(box.x + 15, box.y + 15)
+      await page.mouse.down()
+      await page.mouse.move(box.x - 20, box.y + 8, { steps: 5 })
+    }
+    const dest = page.locator((mobile ? '.drop-targets > ' : '.lane') + '[data-lane="' + stage + '"]')
+    await dest.waitFor()
+    const rect = await dest.boundingBox()
+    if (cdp) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + 22 }],
+      })
+      await shot('moving')
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await cdp.detach()
+    } else {
+      await page.mouse.move(rect.x + rect.width / 2, rect.y + 22, { steps: 9 })
+      await page.mouse.up()
+    }
+    await page
+      .locator('.lane[data-lane="' + stage + '"] .ticket')
+      .filter({ hasText: title })
+      .waitFor()
+    await settled()
+  }
+  await dragTask('Definir el menú', 'Hecha', true)
+  await choose('Filtrar por responsable', 'Deyi')
+  assert.equal(await page.locator('.ticket').count(), 2)
+  await choose('Filtrar por responsable', 'Todos')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await shot('board')
+  await dragTask('Apartar el salón', 'En curso', false)
+  await choose('Estado de Definir el menú', 'Por hacer')
+  await settled()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await see('$6,000')
+  await btn('Agenda')
+  await btn('Tareas')
+  await see('Apartar el salón')
+  assert.equal(await page.locator('.lane[data-lane="En curso"] .ticket').count(), 2)
+  await shot('reloaded-tasks')
+  console.log('Tablero, arrastre en dos tamaños, cambio de responsable y persistencia')
+
   await btn('Finanzas')
   await shot('finance')
   await btn('Agenda')
@@ -204,6 +376,8 @@ try {
   await btn('Mesa redonda')
   await page.locator('.planner[data-unsaved=no]').waitFor()
   await page.getByRole('button', { name: /Asignar invitados/ }).click()
+  await dialog.getByPlaceholder('Nombre, lista o grupo').fill('Familia')
+  assert.equal(await dialog.getByText('Pablo', { exact: true }).count(), 0)
   await dialog.getByRole('button', { name: /Ana/ }).click()
   await btn('Asignar 1')
   await page.locator('.planner[data-unsaved=no]').waitFor()
@@ -217,6 +391,18 @@ try {
   const pdfPath = await (await pdf).path()
   assert.equal((await fs.readFile(pdfPath)).subarray(0, 4).toString(), '%PDF')
   await close()
+  await btn('Proyecto')
+  await btn('Invitados')
+  await btn('Seleccionar')
+  await page.locator('.guest-line').filter({ hasText: 'Ana' }).getByRole('button').click()
+  await choose('Mover a lista', 'Lista B')
+  await see('Ana')
+  await page.waitForFunction(() => document.querySelector('.list-title strong')?.textContent === 'Lista B')
+  assert.ok((await page.locator('.guest-line').filter({ hasText: 'Ana' }).innerText()).includes('silla 1'))
+  await btn('Seleccionar')
+  await page.locator('.guest-line').filter({ hasText: 'Ana' }).getByRole('button').click()
+  await choose('Mover a lista', 'Familia')
+  await page.waitForFunction(() => document.querySelector('.list-title strong')?.textContent === 'Familia')
   await btn('Inicio')
   await quick('Fotos o archivo')
   await page
@@ -253,7 +439,11 @@ try {
   assert.equal(violin.goal, music.id)
   assert.equal(backup.items.filter((i) => i.kind === 'expense' && i.title === 'DJ').length, 1)
   assert.equal(backup.items.find((i) => i.kind === 'expense' && i.title === 'Velas').amount, 10000)
-  const guest = backup.items.find((x) => x.kind === 'guest')
+  const guest = backup.items.find((x) => x.kind === 'guest' && x.title === 'Ana')
+  const guestLists = backup.items.find((x) => x.id === guest.project).guestLists
+  assert.equal(guestLists.find((l) => l.id === guest.guestList).title, 'Familia')
+  assert.equal(backup.items.filter((t) => t.kind === 'task' && t.status === 'En curso' && !t.done).length, 2)
+  assert.equal(backup.items.filter((t) => t.kind === 'idea').length, 2)
   assert.equal(backup.items.find((x) => x.kind === 'plan').objects[0].seats[0].guest, guest.id)
   console.log('ZIP, XLSX, plano PDF y relaciones verificados')
   await close()
@@ -273,7 +463,18 @@ try {
   await page.getByRole('button', { name: /Quitar filtros/ }).click()
   await btn('Proyecto')
   await shot('oscuro-proyecto')
+  await btn('Ideas')
+  await see('Canción de entrada')
+  await shot('ideas-dark')
+  await btn('Volver a proyecto')
+  await btn('Invitados')
+  await see('Ana')
+  await shot('lists-dark')
   await btn('Agenda')
+  await btn('Tareas')
+  await see('Definir el menú')
+  await shot('tasks-dark')
+  await btn('Calendario')
   await shot('oscuro-agenda')
   await btn('Inicio')
   await btn('Agregar')

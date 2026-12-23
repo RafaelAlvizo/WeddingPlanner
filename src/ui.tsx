@@ -49,9 +49,10 @@ export type Context = {
   show: (m: Modal, item?: Item) => void
   back?: () => void
   open: (item: Item) => void
+  writeIdea: (item: Item, sequence?: string[]) => void
   create: (kind: Kind, extra?: Partial<Item>) => void
   save: (items: Item[], close?: boolean, op?: string) => Promise<boolean>
-  run: (body: Partial<RequestData>, close?: boolean) => Promise<boolean>
+  run: (body: Partial<RequestData>, close?: boolean, receive?: (data: Space) => void) => Promise<boolean>
   busy: boolean
   error: string
   refresh: () => Promise<void>
@@ -286,6 +287,45 @@ export function Select({
           ) : (
             <option key={x.id} value={x.id}>
               {x.title}
+            </option>
+          ),
+        )}
+      </select>
+    </label>
+  )
+}
+export function InlinePicker({
+  label,
+  value,
+  choices,
+  change,
+  children,
+  disabled = false,
+  className = '',
+}: {
+  label: string
+  value: string
+  choices: (string | { id: string; title: string })[]
+  change: (v: string) => void
+  children: ReactNode
+  disabled?: boolean
+  className?: string
+}) {
+  return (
+    <label className={'inline-picker ' + className}>
+      {children}
+      <select
+        aria-label={label}
+        disabled={disabled}
+        value={value}
+        onChange={(event) => change(event.target.value)}
+      >
+        {choices.map((c) =>
+          typeof c === 'string' ? (
+            <option key={c}>{c}</option>
+          ) : (
+            <option key={c.id} value={c.id}>
+              {c.title}
             </option>
           ),
         )}

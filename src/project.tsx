@@ -29,8 +29,7 @@ import { auth, pref } from './client'
 import { Update, useApp, Empty, Filter, Head, Photo, Row, Seg, Select, Status, Toggle } from './ui'
 import {
   clean,
-  getPlan,
-  seats,
+  setStage,
   statement,
   types,
   money,
@@ -40,10 +39,12 @@ import {
   upcoming,
   sum,
   modules,
-  decisions,
   type Item,
 } from './domain'
 import { Detail } from './records'
+const GuestBook = lazy(() => import('./guests').then((m) => ({ default: m.Guests })))
+const Ideas = lazy(() => import('./ideas').then((m) => ({ default: m.Ideas })))
+const Tasks = lazy(() => import('./tasks').then((m) => ({ default: m.Tasks })))
 const PlanView = lazy(() => import('./plan').then((m) => ({ default: m.PlanView })))
 
 const libraryKinds = ['note', 'idea', 'folder', 'shortcut', 'file']
@@ -102,182 +103,74 @@ export function Library({ items, view }: { items: Item[]; view: string }) {
   )
 }
 export function Project() {
-  const { rows, list, project, nav, create, show, open, save, folder, page } = useApp()
+  const { rows, list, project, nav, create, show, open, folder, page } = useApp()
   const current = list.find((i) => i.id === folder)
   const key = 'view-' + project.id + folder
   const [view, change] = useState(pref(key) || 'Lista'),
     [q, search] = useState(''),
-    [filter, set] = useState('Todas'),
-    [tools, options] = useState(false),
-    [multi, toggle] = useState(false),
-    [picked, choose] = useState<string[]>([])
-  const guests = list.filter((i) => i.kind === 'guest'),
-    confirmed = guests.filter((i) => i.status === 'Confirmado').length
-  const plan = getPlan(list, project),
-    chairs = seats(plan),
-    unseated = guests.filter((g) => !chairs.some((c) => c.guest === g.id))
-  const vendors = list.filter((i) => i.kind === 'vendor')
-  if (page === 'Invitados' || page === 'Proveedores') {
-    const people = page === 'Invitados',
-      kind = people ? 'guest' : 'vendor'
-    const results = (people ? guests : vendors).filter(
-      (i) =>
-        matches(i, q) &&
-        (!people ||
-          filter === 'Todas' ||
-          (filter === 'Sin asiento' && unseated.includes(i)) ||
-          filter === i.status),
+    [tools, options] = useState(false)
+  if (page === 'Invitados' || page === 'Ideas')
+    return (
+      <Suspense fallback={<p role="status">Abriendo {page}…</p>}>
+        {page === 'Ideas' ? <Ideas /> : <GuestBook />}
+      </Suspense>
     )
+  if (page === 'Proveedores') {
+    const vendors = list.filter((i) => i.kind === 'vendor' && matches(i, q))
     return (
       <div className="content stack">
         <div className="line">
           <button className="link" onClick={() => nav('Proyecto')}>
-            <ArrowLeft /> Proyecto
+            <ArrowLeft />
+            Proyecto
           </button>
-          <button className="btn" onClick={() => create(kind)}>
+          <button className="btn" onClick={() => create('vendor')}>
             <Plus />
-            {types[kind]}
+            Proveedor
           </button>
         </div>
-        {people && !!guests.length && (
-          <div className="guest-filters">
-            <Seg
-              chips
-              values={['Todas', 'Confirmado', 'Por confirmar', 'Sin asiento', 'No asistirá']}
-              value={filter}
-              set={set}
-            />
-            <small>
-              {confirmed} confirmados · {unseated.length} sin asiento
-            </small>
-          </div>
-        )}
-        {(people ? guests.length : vendors.length) > 0 && (
-          <Filter q={q} set={search} hint={people ? 'Buscar invitado' : 'Buscar proveedor'} />
-        )}
-        {people && !!guests.length && (
-          <div className="line">
-            <small>
-              {guests.length} personas · {chairs.length} plazas
-            </small>
-            <button className="link" onClick={() => toggle(!multi)}>
-              {multi ? 'Cancelar' : 'Selección múltiple'}
-            </button>
-          </div>
-        )}
-        {multi && (
-          <button
-            className="btn"
-            disabled={!picked.length}
-            onClick={async () => {
-              if (
-                await save(guests.filter((i) => picked.includes(i.id)).map((i) => ({ ...i, excluded: true })))
-              ) {
-                toggle(false)
-                choose([])
-              }
-            }}
-          >
-            Sin impacto financiero · {picked.length}
-          </button>
-        )}
-        {results.length ? (
-          <div className="card">
-            {results.map((g) => {
-              const spot = chairs.find((c) => c.guest === g.id),
-                expenses = list.filter((i) => i.kind === 'expense' && i.vendor === g.id)
-              const details = people
-                ? [g.group, g.person, spot ? spot.table.name + ' · silla ' + (spot.index + 1) : 'Sin asiento']
-                    .filter(Boolean)
-                    .join(' · ')
-                : [
-                    g.category,
-                    g.contact,
-                    'Pagado ' + money(sum(expenses, (i) => statement(rows, i).paid)),
-                    'Pendiente ' + money(sum(expenses, (i) => statement(rows, i).remaining || 0)),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')
+        <Filter q={q} set={search} hint="Buscar proveedor" />
+        {vendors.length ? (
+          <div className="ledger">
+            {vendors.map((v) => {
+              const expenses = list.filter((i) => i.kind === 'expense' && i.vendor === v.id)
+              const info = [
+                v.category,
+                v.contact,
+                'Pagado ' + money(sum(expenses, (i) => statement(rows, i).paid)),
+                'Pendiente ' + money(sum(expenses, (i) => statement(rows, i).remaining || 0)),
+              ]
+                .filter(Boolean)
+                .join(' · ')
               return (
                 <Row
-                  key={g.id}
-                  title={g.title}
-                  info={details}
-                  onClick={() =>
-                    multi
-                      ? choose(picked.includes(g.id) ? picked.filter((v) => v !== g.id) : [...picked, g.id])
-                      : open(g)
-                  }
-                  end={<Status value={g.status} />}
-                >
-                  <span className="initial">
-                    {multi ? (
-                      picked.includes(g.id) ? (
-                        <Check />
-                      ) : (
-                        '○'
-                      )
-                    ) : people ? (
-                      g.title
-                        .split(' ')
-                        .slice(0, 2)
-                        .map((n) => n[0])
-                        .join('')
-                    ) : (
-                      <Store />
-                    )}
-                  </span>
-                </Row>
+                  key={v.id}
+                  title={v.title}
+                  info={info}
+                  icon={Store}
+                  onClick={() => open(v)}
+                  end={<Status value={v.status} />}
+                />
               )
             })}
           </div>
         ) : (
           <Empty
-            icon={people ? Users : Store}
-            title={
-              q || filter !== 'Todas'
-                ? 'Sin coincidencias'
-                : people
-                  ? 'Aún no hay invitados'
-                  : 'Aún no hay proveedores'
-            }
-            text={
-              q || filter !== 'Todas'
-                ? 'Prueba con otro filtro.'
-                : people
-                  ? 'Agrega una persona o una familia.'
-                  : 'Guarda un contacto y vincula sus gastos.'
-            }
+            icon={Store}
+            title={q ? 'Sin coincidencias' : 'Aún no hay proveedores'}
+            text={q ? 'Prueba con otro filtro.' : 'Guarda un contacto y vincula sus gastos.'}
           />
-        )}
-        {people && (
-          <>
-            <Head title="Costos por persona" action="+ Servicio" click={() => create('rate')} />
-            <div className="card">
-              {list
-                .filter((v) => v.kind === 'rate')
-                .map((i) => (
-                  <Row
-                    key={i.id}
-                    title={i.title}
-                    info={i.status + ' · ' + money(i.unit) + ' por persona'}
-                    onClick={() => open(i)}
-                  />
-                ))}
-            </div>
-          </>
         )}
       </div>
     )
   }
-  const ideas = page === 'Ideas'
   const items = list
     .filter(
       (i) =>
         matches(i, q) &&
-        (ideas
-          ? i.kind === 'idea' && (filter === 'Todas' || i.status === filter)
-          : libraryKinds.includes(i.kind) && (i.parent || '') === (current?.id || '')),
+        libraryKinds.includes(i.kind) &&
+        (i.parent || '') === (current?.id || '') &&
+        (i.kind !== 'idea' || !!current || !project.modules?.includes('Ideas')),
     )
     .sort((a, b) => Number(!!b.pin) - Number(!!a.pin) || (a.order || 0) - (b.order || 0) || b.time - a.time)
   const hasProjectTools = ['Invitados', 'Plano', 'Ideas', 'Proveedores'].some((m) =>
@@ -286,32 +179,19 @@ export function Project() {
   return (
     <div className="split">
       <div className="content stack">
-        {ideas ? (
-          <div className="line">
-            <button className="link" onClick={() => nav('Proyecto')}>
-              <ArrowLeft />
-              Proyecto
-            </button>
-            <button className="btn" onClick={() => create('idea')}>
-              <Plus />
-              Idea
-            </button>
+        {current && (
+          <div className="crumbs">
+            <button onClick={() => nav('Proyecto', '', '')}>{project.title}</button>
+            {path(list, current)
+              .slice(0, -1)
+              .map((i) => (
+                <button key={i.id} onClick={() => open(i)}>
+                  › &nbsp;{i.title}
+                </button>
+              ))}
           </div>
-        ) : (
-          current && (
-            <div className="crumbs">
-              <button onClick={() => nav('Proyecto', '', '')}>{project.title}</button>
-              {path(list, current)
-                .slice(0, -1)
-                .map((i) => (
-                  <button key={i.id} onClick={() => open(i)}>
-                    › &nbsp;{i.title}
-                  </button>
-                ))}
-            </div>
-          )
         )}
-        {!current && !ideas && (
+        {!current && (
           <>
             {hasProjectTools && (
               <nav className="project-links" aria-label="Organizar proyecto">
@@ -333,74 +213,64 @@ export function Project() {
             )}
           </>
         )}
-        {ideas ? (
-          <>
-            <Filter q={q} set={search} hint="Buscar en ideas" />
-            <Seg chips values={['Todas', ...decisions]} value={filter} set={set} />
-          </>
-        ) : (
-          <>
-            <div className="line library-header">
-              <h2 className="grow">{current?.title || 'Notas y archivos'}</h2>
-              <button className="round" aria-label="Nueva carpeta" onClick={() => create('folder')}>
-                <FolderPlus />
-              </button>
-              <button
-                className="round"
-                aria-label="Opciones de carpeta"
-                aria-expanded={tools}
-                onClick={() => options(!tools)}
-              >
-                <MoreHorizontal />
-              </button>
-            </div>
-            {tools && (
-              <div className="stack">
-                <Filter q={q} set={search} hint={'Buscar en ' + (current?.title || project.title)} />
-                <Seg
-                  chips
-                  values={['Lista', 'Cuadrícula', 'Galería', 'Tarjetas']}
-                  value={view}
-                  set={(v) => {
-                    pref(key, v)
-                    change(v)
-                  }}
-                />
-                <div className="line wrap">
-                  {current && (
-                    <button className="link" onClick={() => show('Detalle', current)}>
-                      Editar carpeta
-                    </button>
-                  )}
-                  {!!project.modules?.length && (
-                    <button
-                      className="link"
-                      onClick={() => create('shortcut', { link: project.modules?.[0] })}
-                    >
-                      Crear acceso directo
-                    </button>
-                  )}
-                </div>
+        <>
+          <div className="line library-header">
+            <h2 className="grow">{current?.title || 'Notas y archivos'}</h2>
+            <button className="round" aria-label="Nueva carpeta" onClick={() => create('folder')}>
+              <FolderPlus />
+            </button>
+            <button
+              className="round"
+              aria-label="Opciones de carpeta"
+              aria-expanded={tools}
+              onClick={() => options(!tools)}
+            >
+              <MoreHorizontal />
+            </button>
+          </div>
+          {tools && (
+            <div className="stack">
+              <Filter q={q} set={search} hint={'Buscar en ' + (current?.title || project.title)} />
+              <Seg
+                chips
+                values={['Lista', 'Cuadrícula', 'Galería', 'Tarjetas']}
+                value={view}
+                set={(v) => {
+                  pref(key, v)
+                  change(v)
+                }}
+              />
+              <div className="line wrap">
+                {current && (
+                  <button className="link" onClick={() => show('Detalle', current)}>
+                    Editar carpeta
+                  </button>
+                )}
+                {!!project.modules?.length && (
+                  <button className="link" onClick={() => create('shortcut', { link: project.modules?.[0] })}>
+                    Crear acceso directo
+                  </button>
+                )}
               </div>
-            )}
-            {!tools && q && (
-              <button className="link" onClick={() => search('')}>
-                Quitar filtro · {q}
-              </button>
-            )}
-          </>
-        )}
+            </div>
+          )}
+          {!tools && q && (
+            <button className="link" onClick={() => search('')}>
+              Quitar filtro · {q}
+            </button>
+          )}
+        </>
         {items.length ? (
-          <Library items={items} view={ideas ? 'Tarjetas' : view} />
+          <Library items={items} view={view} />
         ) : (
           <Empty
-            icon={ideas ? Lightbulb : Folder}
-            title={q ? 'Sin resultados' : ideas ? 'Guarden su primera idea' : 'Todavía no hay archivos'}
-            button={q || ideas ? undefined : 'Agregar nota o archivo'}
+            icon={Folder}
+            title={q ? 'Sin resultados' : 'Todavía no hay archivos'}
+            button={q ? undefined : 'Agregar nota o archivo'}
             click={() => show('Agregar')}
           />
         )}
-        {!ideas && !current && (
+        {!current && (
           <button className="link configure-project" onClick={() => show('Editar', project)}>
             <Settings size={17} />
             Configurar proyecto
@@ -445,7 +315,7 @@ export function TaskList({ items, day, all = false }: { items: Item[]; day?: str
           <button
             aria-label={i.done ? 'Reabrir' : 'Completar'}
             disabled={busy}
-            onClick={() => save([{ ...i, done: !i.done }], false)}
+            onClick={() => save([setStage(i, i.done ? 'Por hacer' : 'Hecha')], false)}
           >
             <span className={'check ' + (i.done ? 'done' : '')}>{i.done && <Check size={17} />}</span>
           </button>
@@ -509,10 +379,11 @@ function Schedule({ items, limited = false }: { items: Item[]; limited?: boolean
 export function Agenda() {
   const { rows, project, list, nav, tab, open, create } = useApp()
   const now = today(project.zone),
-    tabs = ['Hoy', 'Calendario', ...['Tareas', 'Cronograma'].filter((m) => project.modules?.includes(m))],
+    tabs = ['Tareas', 'Hoy', 'Calendario', 'Cronograma'].filter(
+      (m) => ['Hoy', 'Calendario'].includes(m) || project.modules?.includes(m),
+    ),
     section = tabs.includes(tab) ? tab : 'Hoy'
   const [date, set] = useState(now),
-    [filter, choose] = useState('Pendientes'),
     [all, global] = useState(false)
   const items = all ? rows : list.filter((i) => i.kind !== 'task' || project.modules?.includes('Tareas')),
     selected = section === 'Hoy' ? now : date
@@ -565,7 +436,7 @@ export function Agenda() {
     </>
   )
   return (
-    <div className="split">
+    <div className={section === 'Tareas' ? 'task-workspace' : 'split'}>
       <div className="content agenda stack">
         <Seg values={tabs} value={section} set={(v) => nav('Agenda', v)} />
         {rows.filter((i) => i.kind === 'project').length > 1 && section !== 'Cronograma' && (
@@ -633,40 +504,28 @@ export function Agenda() {
           </>
         )}
         {section === 'Tareas' && (
-          <>
-            <Seg
-              chips
-              values={['Pendientes', 'Rafa', 'Deyi', 'Ambos', 'Sin asignar', 'Completadas']}
-              value={filter}
-              set={choose}
-            />
-            <Head title="Tareas" action="+ Tarea" click={() => create('task')} />
-            <TaskList
-              all
-              items={items.filter((i) =>
-                filter === 'Completadas'
-                  ? i.done
-                  : !i.done && (filter === 'Pendientes' || i.person === filter),
-              )}
-            />
-          </>
+          <Suspense fallback={<p role="status">Abriendo tareas…</p>}>
+            <Tasks items={items} all={all} />
+          </Suspense>
         )}
         {section === 'Cronograma' && <Schedule items={list} />}
       </div>
-      <aside className="pane desktop">
-        {section === 'Calendario' ? (
-          day
-        ) : section === 'Cronograma' ? (
-          <>
-            <h2>{project.title}</h2>
-            <p>{dateText(project.date, true)}</p>
-          </>
-        ) : project.modules?.includes('Cronograma') ? (
-          <Schedule items={list} />
-        ) : (
-          <Update />
-        )}
-      </aside>
+      {section !== 'Tareas' && (
+        <aside className="pane desktop">
+          {section === 'Calendario' ? (
+            day
+          ) : section === 'Cronograma' ? (
+            <>
+              <h2>{project.title}</h2>
+              <p>{dateText(project.date, true)}</p>
+            </>
+          ) : project.modules?.includes('Cronograma') ? (
+            <Schedule items={list} />
+          ) : (
+            <Update />
+          )}
+        </aside>
+      )}
     </div>
   )
 }
@@ -674,7 +533,16 @@ export function SearchPanel() {
   const { rows, open } = useApp(),
     [q, search] = useState(''),
     [kind, change] = useState('')
-  const found = rows.filter((i) => matches(i, q) && (!kind || kind === types[i.kind]))
+  const found = rows.filter((i) => {
+    const guestList =
+      i.kind === 'guest'
+        ? rows.find((p) => p.id === i.project)?.guestLists?.find((l) => l.id === i.guestList)
+        : undefined
+    return (
+      (matches(i, q) || (!!guestList && clean(guestList.title).includes(clean(q.trim())))) &&
+      (!kind || kind === types[i.kind])
+    )
+  })
   return (
     <div className="stack">
       <Filter q={q} set={search} hint="Buscar en todo el espacio" />

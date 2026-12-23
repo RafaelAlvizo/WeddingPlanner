@@ -9,6 +9,12 @@ Aplicación privada de planeación para dos personas. Incluye proyectos, finanza
 - **Finanzas → Gastos** permite registrar un pendiente, un pago completo, un anticipo o un borrador. En **Meta y proveedor** puedes elegir o crear los registros relacionados. Para abonar a un gasto que ya existe, abre su ficha y toca **Agregar pago**.
 - **Proyecto** reúne invitados, plano, proveedores, ideas, notas y archivos. **Agenda** concentra tareas, vencimientos, calendario y cronograma. Al abrir fichas relacionadas, la flecha vuelve al registro anterior y la cruz cierra la consulta.
 
+### Planear juntos
+
+- **Proyecto → Ideas** abre un cuaderno. Toca el lápiz central para escribir. La idea se guarda al dejar de escribir y al salir con la flecha o con **Listo**. Usa **Anterior** y **Siguiente** para recorrer las ideas de la búsqueda o filtro actual. Puedes cambiar el estado directamente en la lista, fijar una idea y adjuntar referencias.
+- **Proyecto → Invitados → Nueva lista** propone nombres como Lista A y Lista B. Puedes cambiarlos con el lápiz. Usa **Seleccionar → Mover a lista** para organizar personas que ya registraron. Cada invitado pertenece a una lista o queda sin lista, sin perder su grupo familiar, confirmación ni asiento. La búsqueda del plano admite el nombre de la lista.
+- **Agenda → Tareas** permite escribir una tarea, elegir responsable y poner fecha. Toca el responsable o el estado en la tarjeta para modificarlos. También puedes arrastrar desde los seis puntos. En el celular aparecen tres destinos en la parte inferior al empezar a arrastrar. En escritorio puedes soltar directamente en otra columna.
+
 ## Publicar desde Vercel
 
 1. Importa este repositorio y selecciona la rama `main` y el directorio raíz. Usa el preajuste Vite, Node.js 24 y el comando `npm run build`. Se genera `dist` y la función de Node de `api/planner.ts`. La app necesita ambos.

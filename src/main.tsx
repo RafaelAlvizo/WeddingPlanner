@@ -25,6 +25,8 @@ import {
   Calendar,
   Bell,
   ChevronRight,
+  ChevronLeft,
+  SquarePen,
   Users,
   Map,
   Store,
@@ -48,6 +50,8 @@ import {
   types,
   balances,
   statement,
+  setStage,
+  stageOf,
   upcoming,
   today,
   stamp,
@@ -62,8 +66,10 @@ import { Editor, Detail } from './records'
 import { Finance, MoneyModal, Rings, freeLabel } from './finance'
 import { Agenda, Project, Shared, SearchPanel, Library } from './project'
 import { Profile } from './profile'
+const IdeaEditor = lazy(() => import('./ideas').then((m) => ({ default: m.IdeaEditor })))
 const Planner = lazy(() => import('./plan').then((m) => ({ default: m.Planner })))
 import './style.css'
+import './planner.css'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/playfair-display'
 
@@ -294,12 +300,16 @@ function UserButton() {
   )
 }
 function MobileTools() {
-  const { show } = useApp()
+  const { show, page, tab } = useApp()
+  const localSearch =
+    ['Ideas', 'Invitados', 'Proveedores'].includes(page) || (page === 'Agenda' && tab === 'Tareas')
   return (
     <div className="line tools">
-      <button className="round" aria-label="Buscar" onClick={() => show('Buscar')}>
-        <Search />
-      </button>
+      {!localSearch && (
+        <button className="round" aria-label="Buscar" onClick={() => show('Buscar')}>
+          <Search />
+        </button>
+      )}
       <UserButton />
     </div>
   )
@@ -417,6 +427,17 @@ function Home() {
       amount: statement(list, unscheduled).remaining!,
       detail: 'Sin fecha',
     })
+  const undated = pending
+    .filter((i) => !i.date)
+    .sort((a, b) => Number(b.status === 'En curso') - Number(a.status === 'En curso') || b.time - a.time)
+  for (const item of undated.slice(0, Math.max(0, 3 - upcomingItems.length))) {
+    upcomingItems.push({
+      item,
+      date: '',
+      amount: 0,
+      detail: item.person && item.person !== 'Sin asignar' ? item.person : '',
+    })
+  }
   const visible = project.modules?.some((m) => ['Invitados', 'Plano', 'Ideas', 'Tareas'].includes(m))
   return (
     <div className="split">
@@ -503,7 +524,7 @@ function Home() {
                         className="round finish"
                         aria-label={'Completar ' + item.title}
                         disabled={busy}
-                        onClick={() => save([{ ...item, done: true }], false)}
+                        onClick={() => save([setStage(item, 'Hecha')], false)}
                       >
                         <i className="check" />
                       </button>
@@ -513,7 +534,9 @@ function Home() {
                         <strong>{item.title}</strong>
                         <small className={date && date < day ? 'danger' : ''}>
                           {!date
-                            ? 'Por pagar'
+                            ? amount
+                              ? 'Por pagar'
+                              : stageOf(item)
                             : date === day
                               ? 'Hoy'
                               : (date < day ? 'Vencido · ' : '') + dateText(date)}
@@ -528,13 +551,10 @@ function Home() {
               </div>
             ) : (
               <div className="empty-line">
-                <p>{pending.length ? 'Hay tareas sin fecha.' : 'Sin pendientes con fecha.'}</p>
+                <p>Todo al día.</p>
                 {enabled('Tareas') && (
-                  <button
-                    className="link"
-                    onClick={() => (pending.length ? nav('Agenda', 'Tareas') : create('task'))}
-                  >
-                    {pending.length ? 'Ver tareas' : '+ Tarea'}
+                  <button className="link" onClick={() => create('task')}>
+                    + Tarea
                   </button>
                 )}
               </div>
@@ -749,6 +769,7 @@ function Workspace({ initial }: { initial: Space }) {
     [page, goto] = useState('Inicio'),
     [folder, locate] = useState(''),
     [tabs, select] = useState<Record<string, string>>({}),
+    [writing, write] = useState<{ item: Item; sequence: string[]; scroll: number }>(),
     [sheets, stack] = useState<{ modal: Modal; target?: Item }[]>([]),
     [busy, wait] = useState(false),
     [error, fail] = useState(''),
@@ -765,8 +786,34 @@ function Workspace({ initial }: { initial: Space }) {
       rows.find((p) => p.kind === 'project') ||
       blank('project', '')
   const list = rows.filter((i) => i.project === project.id && i.kind !== 'project')
-  const tab = tabs[page] || ''
+  const tab = tabs[page] || (page === 'Agenda' && project.modules?.includes('Tareas') ? 'Tareas' : '')
+  const ideaBack = useRef<(() => void) | null>(null)
+  function writeIdea(item: Item, sequence?: string[]) {
+    fail('')
+    stack([])
+    tip('')
+    const ids =
+      sequence ||
+      rows
+        .filter((v) => v.kind === 'idea' && v.project === item.project)
+        .sort((a, b) => b.time - a.time)
+        .map((v) => v.id)
+    write({ item, sequence: ids.includes(item.id) ? ids : [item.id, ...ids], scroll: window.scrollY })
+    window.scrollTo(0, 0)
+  }
+  function leaveIdea(next?: string) {
+    const other = rows.find((v) => v.kind === 'idea' && v.id === next)
+    if (writing && other) {
+      write({ ...writing, item: other })
+      window.scrollTo(0, 0)
+      return
+    }
+    fail('')
+    write(undefined)
+    requestAnimationFrame(() => window.scrollTo(0, writing?.scroll || 0))
+  }
   function show(m: Modal, item?: Item) {
+    if (item?.kind === 'idea' && (m === 'Editar' || m === 'Detalle')) return writeIdea(item)
     fail('')
     stack((prev) => {
       if (!m) return []
@@ -824,9 +871,25 @@ function Workspace({ initial }: { initial: Space }) {
     if (kind === 'task' || kind === 'event') defaults.person = 'Sin asignar'
     if (kind === 'task' && page === 'Inicio') defaults.date = today(project.zone)
     if (kind === 'rate') defaults.status = 'Confirmados'
-    show('Editar', blank(kind, project.id, { ...defaults, ...extra }))
+    if (kind === 'guest' && page === 'Invitados' && project.guestLists?.some((g) => g.id === tab))
+      defaults.guestList = tab
+    const next = blank(kind, project.id, { ...defaults, ...extra })
+    if (kind === 'idea') {
+      if (page !== 'Ideas' && !(page === 'Proyecto' && folder)) nav('Ideas', '')
+      return writeIdea(next)
+    }
+    show('Editar', next)
   }
-  const run: Context['run'] = async (body, close = true) => {
+  function add() {
+    if (page === 'Ideas') return create('idea')
+    if (page === 'Invitados') return create('guest')
+    if (page === 'Agenda' && tab === 'Tareas') {
+      document.querySelector<HTMLInputElement>('#quick-task')?.focus()
+      return
+    }
+    show('Agregar')
+  }
+  const run: Context['run'] = async (body, close = true, receive) => {
     if (pending.current) return false
     pending.current = true
     wait(true)
@@ -837,6 +900,7 @@ function Workspace({ initial }: { initial: Space }) {
       const data = await api({ op: retry.current.op, ...body })
       if (!data.items) throw Error('Vuelve a iniciar sesión.')
       set(data)
+      receive?.(data)
       time(new Date())
       retry.current = { body: '', op: '' }
       if (close) {
@@ -870,7 +934,7 @@ function Workspace({ initial }: { initial: Space }) {
       history.replaceState(null, '', '/')
     }
     const reload = () => {
-      if (!document.hidden) void refresh()
+      if (!document.hidden && !ideaBack.current) void refresh()
     }
     document.addEventListener('visibilitychange', reload)
     return () => document.removeEventListener('visibilitychange', reload)
@@ -884,7 +948,7 @@ function Workspace({ initial }: { initial: Space }) {
     return () => clearTimeout(timer)
   }, [toast])
   // A single history entry keeps the phone's back gesture inside the open sheet.
-  const sheetOpen = !!modal
+  const sheetOpen = !!modal || !!writing
   const sheetCount = useRef(0)
   sheetCount.current = sheets.length
   useEffect(() => {
@@ -892,6 +956,11 @@ function Workspace({ initial }: { initial: Space }) {
     const push = () => history.pushState({ plannerSheet: true }, '')
     if (!history.state?.plannerSheet) push()
     function pop() {
+      if (ideaBack.current) {
+        push()
+        ideaBack.current()
+        return
+      }
       if (!sheetCount.current) return
       if (sheetCount.current > 1 || pending.current) push()
       back()
@@ -916,6 +985,7 @@ function Workspace({ initial }: { initial: Space }) {
     nav,
     show,
     open,
+    writeIdea,
     create,
     save,
     run,
@@ -932,91 +1002,137 @@ function Workspace({ initial }: { initial: Space }) {
       {s.me?.scope !== 'owner' ? (
         <Shared />
       ) : (
-        <div className="app">
-          <Sidebar />
-          <main>
-            {page !== 'Plano' && (
-              <header className={page === 'Inicio' ? 'desktop' : ''}>
-                <div className="line">
-                  {page === 'Proyecto' ? (
-                    <h1>
-                      <span className="desktop">{page}</span>
-                      <button className="mobile project-title" onClick={() => show('Proyectos')}>
-                        <span>{project.title}</span>
-                        <ChevronDown size={18} />
+        <>
+          {writing && (
+            <Suspense
+              fallback={
+                <p className="pad" role="status">
+                  Abriendo idea…
+                </p>
+              }
+            >
+              <IdeaEditor
+                key={writing.item.id}
+                item={writing.item}
+                sequence={writing.sequence}
+                leave={leaveIdea}
+                onBack={ideaBack}
+              />
+            </Suspense>
+          )}
+          <div className="app" hidden={!!writing}>
+            <Sidebar />
+            <main>
+              {page !== 'Plano' && (
+                <header className={page === 'Inicio' ? 'desktop' : ''}>
+                  <div className="line">
+                    {['Ideas', 'Invitados'].includes(page) && (
+                      <button
+                        className="plain-icon back-project"
+                        aria-label="Volver a proyecto"
+                        onClick={() => nav('Proyecto')}
+                      >
+                        <ChevronLeft />
                       </button>
-                    </h1>
-                  ) : (
-                    <h1>{page}</h1>
-                  )}
+                    )}
+                    {page === 'Proyecto' ? (
+                      <h1>
+                        <span className="desktop">{page}</span>
+                        <button className="mobile project-title" onClick={() => show('Proyectos')}>
+                          <span>{project.title}</span>
+                          <ChevronDown size={18} />
+                        </button>
+                      </h1>
+                    ) : (
+                      <h1>{page}</h1>
+                    )}
+                  </div>
+                  <div className="desktop line">
+                    <button className="search-box" onClick={() => show('Buscar')}>
+                      <Search size={17} />
+                      Buscar en todo el espacio
+                    </button>
+                    <button className="round" aria-label="Avisos" onClick={() => show('Avisos')}>
+                      <Bell />
+                    </button>
+                    <button className="primary" onClick={add}>
+                      <Plus />
+                      {page === 'Ideas'
+                        ? 'Nueva idea'
+                        : page === 'Invitados'
+                          ? 'Invitado'
+                          : page === 'Agenda' && tab === 'Tareas'
+                            ? 'Tarea'
+                            : 'Agregar'}
+                    </button>
+                  </div>
+                  <MobileTools />
+                </header>
+              )}
+              {error && !modal && (
+                <div className="error" role="alert">
+                  {error}
+                  <button className="link" onClick={refresh}>
+                    Actualizar
+                  </button>
                 </div>
-                <div className="desktop line">
-                  <button className="search-box" onClick={() => show('Buscar')}>
-                    <Search size={17} />
-                    Buscar en todo el espacio
-                  </button>
-                  <button className="round" aria-label="Avisos" onClick={() => show('Avisos')}>
-                    <Bell />
-                  </button>
-                  <button className="primary" onClick={() => show('Agregar')}>
-                    <Plus />
-                    Agregar
-                  </button>
-                </div>
-                <MobileTools />
-              </header>
-            )}
-            {error && !modal && (
-              <div className="error" role="alert">
-                {error}
-                <button className="link" onClick={refresh}>
-                  Actualizar
-                </button>
-              </div>
-            )}
-            {page === 'Inicio' ? (
-              <Home />
-            ) : page === 'Finanzas' ? (
-              <Finance />
-            ) : page === 'Agenda' ? (
-              <Agenda />
-            ) : page === 'Plano' ? (
-              <Suspense
-                fallback={
-                  <p className="pad" role="status">
-                    Abriendo el plano…
-                  </p>
-                }
-              >
-                <Planner key={project.id + tab} />
-              </Suspense>
-            ) : (
-              <Project key={project.id + page + folder} />
-            )}
-          </main>
-          <nav className="bottom" aria-label="Principal">
-            {mainPages.map((p, i) => {
-              const I = icons[i]
-              return (
-                <button
-                  key={p}
-                  aria-current={
-                    p === page || (p === 'Proyecto' && !mainPages.includes(page)) ? 'page' : undefined
+              )}
+              {page === 'Inicio' ? (
+                <Home />
+              ) : page === 'Finanzas' ? (
+                <Finance />
+              ) : page === 'Agenda' ? (
+                <Agenda />
+              ) : page === 'Plano' ? (
+                <Suspense
+                  fallback={
+                    <p className="pad" role="status">
+                      Abriendo el plano…
+                    </p>
                   }
-                  className={p === page || (p === 'Proyecto' && !mainPages.includes(page)) ? 'active' : ''}
-                  onClick={() => nav(p)}
                 >
-                  <I />
-                  {p}
-                </button>
-              )
-            })}
-            <button className="fab" aria-label="Agregar" onClick={() => show('Agregar')}>
-              <Plus size={25} />
-            </button>
-          </nav>
-          <Dialogs key={modal + target?.id} />
-        </div>
+                  <Planner key={project.id + tab} />
+                </Suspense>
+              ) : (
+                <Project key={project.id + page + folder} />
+              )}
+            </main>
+            <nav className="bottom" aria-label="Principal">
+              {mainPages.map((p, i) => {
+                const I = icons[i]
+                return (
+                  <button
+                    key={p}
+                    aria-current={
+                      p === page || (p === 'Proyecto' && !mainPages.includes(page)) ? 'page' : undefined
+                    }
+                    className={p === page || (p === 'Proyecto' && !mainPages.includes(page)) ? 'active' : ''}
+                    onClick={() => nav(p)}
+                  >
+                    <I />
+                    {p}
+                  </button>
+                )
+              })}
+              <button
+                className="fab"
+                aria-label={
+                  page === 'Ideas'
+                    ? 'Nueva idea'
+                    : page === 'Invitados'
+                      ? 'Agregar invitado'
+                      : page === 'Agenda' && tab === 'Tareas'
+                        ? 'Nueva tarea'
+                        : 'Agregar'
+                }
+                onClick={add}
+              >
+                {page === 'Ideas' ? <SquarePen size={23} /> : <Plus size={25} />}
+              </button>
+            </nav>
+            <Dialogs key={modal + target?.id} />
+          </div>
+        </>
       )}
       {toast && !modal && (
         <div className="toast" role="status">

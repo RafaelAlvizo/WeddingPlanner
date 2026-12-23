@@ -1591,8 +1591,8 @@ iframe {
 
 /* The cover and the account summary form one continuous spread. */
 .hero {
-  padding: 30px 32px 38px;
-  border-radius: 18px 18px 0 0;
+  padding: 26px 32px 20px;
+  border-radius: 18px;
 }
 .hero .brand {
   margin: 0;
@@ -1623,7 +1623,7 @@ iframe {
   padding: 22px 24px 0;
 }
 .home .balance-cover {
-  margin-top: -22px;
+  margin-top: 20px;
 }
 .balance-link {
   display: block;
@@ -2259,7 +2259,7 @@ dialog[open] {
   .hero {
     border-radius: 0;
     min-height: calc(228px + env(safe-area-inset-top));
-    padding: calc(16px + env(safe-area-inset-top)) var(--pad) 26px;
+    padding: calc(16px + env(safe-area-inset-top)) var(--pad) 10px;
   }
   .hero .brand {
     font-size: 40px;
@@ -2281,7 +2281,7 @@ dialog[open] {
     max-width: 100%;
   }
   .home .balance-cover {
-    margin: -18px 0 0;
+    margin: 16px 0 0;
   }
   .home-sections {
     grid-template-columns: 1fr;

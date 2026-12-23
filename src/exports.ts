@@ -43,6 +43,7 @@ export async function makeExport(s: Space, index: number, pid?: string) {
       return [
         get(i.project),
         i.title,
+        p.guestLists?.find((l) => l.id === i.guestList)?.title || 'Sin lista',
         i.group,
         i.status,
         i.minor ? 'Menor' : 'Adulto',
@@ -80,6 +81,7 @@ export async function makeExport(s: Space, index: number, pid?: string) {
                 [
                   'Proyecto',
                   'Nombre',
+                  'Lista',
                   'Grupo',
                   'Asistencia',
                   'Tipo',

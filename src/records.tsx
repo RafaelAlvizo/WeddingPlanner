@@ -24,6 +24,10 @@ import {
   blank,
   modules,
   decisions,
+  taskStages,
+  stageOf,
+  setStage,
+  assignees,
   statement,
   today,
   balances,
@@ -189,7 +193,12 @@ export function Editor({ item }: { item: Item }) {
       set={(v) => patch({ [key]: Number(v) })}
     />
   )
-  const choose = (key: keyof Item, label: string, values: (Item | string)[], none?: string) => (
+  const choose = (
+    key: keyof Item,
+    label: string,
+    values: ({ id: string; title: string } | string)[],
+    none?: string,
+  ) => (
     <Select
       label={label}
       values={values}
@@ -272,7 +281,8 @@ export function Editor({ item }: { item: Item }) {
   const goalAvailable = b.free + (item.allocated || 0)
   const desired = Math.round((Number(reserved.replace(/[$,\s]/g, '')) || 0) * 100)
   const previewAvailable = goalAvailable - desired
-  const people = choose('person', 'Asignar a', ['Sin asignar', 'Rafa', 'Deyi', 'Ambos'])
+  const people = choose('person', 'Asignar a', assignees)
+  const guestLists = rows.find((p) => p.id === x.project)?.guestLists || []
   const notes = (
     <label>
       Notas
@@ -502,6 +512,7 @@ export function Editor({ item }: { item: Item }) {
               related: x.id,
               person: x.person,
               group: x.group,
+              guestList: x.guestList,
               status: 'Por confirmar',
             }),
           )
@@ -553,7 +564,9 @@ export function Editor({ item }: { item: Item }) {
                 <select
                   aria-label="Proyecto"
                   value={x.project}
-                  onChange={(e) => patch({ project: e.target.value, parent: '', vendor: '', related: '' })}
+                  onChange={(e) =>
+                    patch({ project: e.target.value, parent: '', vendor: '', related: '', guestList: '' })
+                  }
                 >
                   {rows
                     .filter((i) => i.kind === 'project')
@@ -931,7 +944,15 @@ export function Editor({ item }: { item: Item }) {
           {k === 'task' && (
             <>
               {dates}
-              {people}
+              <div className="grid2">
+                {people}
+                <Select
+                  label="Estado"
+                  value={stageOf(x)}
+                  values={taskStages}
+                  set={(v) => set(setStage(x, v))}
+                />
+              </div>
               <details className="fold" open={!!x.related || !!x.vendor || undefined}>
                 <summary>
                   <Link size={17} />
@@ -942,7 +963,6 @@ export function Editor({ item }: { item: Item }) {
                   {vendor}
                 </div>
               </details>
-              {!!x.rev && toggle('done', 'Completada')}
             </>
           )}
           {k === 'event' && (
@@ -957,6 +977,7 @@ export function Editor({ item }: { item: Item }) {
           )}
           {k === 'guest' && (
             <>
+              {!!guestLists.length && choose('guestList', 'Lista', guestLists, 'Sin lista')}
               <div className="grid2">
                 {field('group', 'Grupo')}
                 {choose('person', 'De parte de', ['Rafa', 'Deyi', 'Ambos'], 'Sin especificar')}
@@ -1196,7 +1217,9 @@ export function Detail({ item: x, limited = false }: { item: Item; limited?: boo
         )}
       </div>
       <div className="line wrap">
-        <Status value={k === 'expense' ? stat.status : x.draft ? 'Borrador' : x.status} />
+        <Status
+          value={k === 'expense' ? stat.status : x.draft ? 'Borrador' : k === 'task' ? undefined : x.status}
+        />
         <small>
           {x.by} · {stamp(x.time)}
         </small>
@@ -1317,7 +1340,11 @@ export function Detail({ item: x, limited = false }: { item: Item; limited?: boo
           <div className="card">
             <Row
               icon={Users}
-              title={x.group || 'Sin grupo'}
+              title={
+                [project?.guestLists?.find((l) => l.id === x.guestList)?.title, x.group]
+                  .filter(Boolean)
+                  .join(' · ') || 'Sin grupo'
+              }
               info={
                 (x.minor ? 'Menor' : 'Adulto') + ' · ' + (x.invited ? 'Invitación entregada' : 'Sin entregar')
               }
@@ -1357,7 +1384,7 @@ export function Detail({ item: x, limited = false }: { item: Item; limited?: boo
       )}
       {x.category && <small>{x.category}</small>}
       {x.date && <small>{dateText(x.date)}</small>}
-      {x.person && ['guest', 'payment', 'refund', 'saving', 'task', 'event'].includes(k) && (
+      {x.person && ['guest', 'payment', 'refund', 'saving', 'event'].includes(k) && (
         <strong>{x.person}</strong>
       )}
       {x.hour && (
@@ -1366,9 +1393,20 @@ export function Detail({ item: x, limited = false }: { item: Item; limited?: boo
         </p>
       )}
       {k === 'task' && !limited && (
-        <button className="btn" onClick={() => save([{ ...x, done: !x.done }])}>
-          {x.done ? 'Reabrir' : 'Completar tarea'}
-        </button>
+        <fieldset className="grid2 inline-fields" disabled={busy}>
+          <Select
+            label="Estado"
+            value={stageOf(x)}
+            values={taskStages}
+            set={(v) => save([setStage(x, v)], false)}
+          />
+          <Select
+            label="Asignar a"
+            value={x.person || 'Sin asignar'}
+            values={assignees}
+            set={(person) => save([{ ...x, person }], false)}
+          />
+        </fieldset>
       )}
       {x.body && <div className="prose" dangerouslySetInnerHTML={{ __html: html(x.body) }} />}
       {x.checks?.map((c, i) => (
