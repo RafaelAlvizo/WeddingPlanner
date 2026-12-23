@@ -196,6 +196,7 @@ export function processRequest(
           /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email !== u.email,
           'Escribe el correo de otra persona.',
         )
+        const boundUid = s.access.find((v) => v.email === email)?.uid
         s.access = s.access.filter((v) => v.email !== email)
         if (action === 'invite') {
           if (a.scope === 'owner')
@@ -214,7 +215,14 @@ export function processRequest(
                 ),
               'Selecciona un elemento disponible.',
             )
-          s.access.push({ email, project: a.project, scope: a.scope, comment: !!a.comment, names: !!a.names })
+          s.access.push({
+            email,
+            uid: boundUid,
+            project: a.project,
+            scope: a.scope,
+            comment: !!a.comment,
+            names: !!a.names,
+          })
         }
         log((action === 'invite' ? 'invitó a ' : 'revocó el acceso de ') + email)
         break

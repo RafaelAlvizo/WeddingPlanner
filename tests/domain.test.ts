@@ -54,6 +54,18 @@ test('US01, US13 · identidad, permiso por correo y revocación', () => {
     a.run({ action: 'invite', access: { ...access, scope: 'owner', email: 'z@example.com' } }),
   )
 })
+test('El correo invitado queda vinculado al primer UID, incluso al volver a guardar el permiso', () => {
+  const a = init()
+  const invite = {
+    action: 'invite',
+    access: { email: d.email.toUpperCase(), project: 'boda', scope: 'owner' },
+  }
+  a.run(invite)
+  const joined = processRequest(a.s, d, { action: 'join', op: uid() })
+  const updated = processRequest(joined, r, { ...invite, op: uid() })
+  assert.equal(view(updated, d).me?.uid, d.uid)
+  assert.throws(() => view(updated, { ...d, uid: 'otra-cuenta' }), /No tienes acceso/)
+})
 test('US02, US03, US06, US10 · contrato, anticipo, cancelación, recuperación y reversión', () => {
   const a = init(),
     bal = () => balances(live(a.s))

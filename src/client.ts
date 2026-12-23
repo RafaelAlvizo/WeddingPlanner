@@ -29,7 +29,10 @@ export async function api(body: object, binary = false) {
     body: JSON.stringify(body),
   })
   if (res.ok && binary) return res.blob()
-  const payload = await res.json().catch(() => ({ error: 'No se recibió respuesta del servidor.' }))
+  const payload = await res.json().catch(() => {
+    const detail = res.headers.get('x-vercel-error') || 'HTTP ' + res.status
+    throw Error('No se pudo abrir el espacio (' + detail + '). Intenta de nuevo en un momento.')
+  })
   if (!res.ok || payload.error) throw Error(payload.error || 'Intenta de nuevo.')
   return payload
 }

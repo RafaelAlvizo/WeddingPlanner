@@ -5,7 +5,6 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
-  sendEmailVerification,
   signOut,
   updateProfile,
   type User,
@@ -98,6 +97,13 @@ const errors: Record<string, string> = {
   'auth/network-request-failed': 'Sin conexión. Vuelve a intentar.',
   'auth/too-many-requests': 'Espera unos minutos antes de reintentar.',
 }
+// El alta de Firebase inicia la sesión antes de guardar el nombre de la persona.
+let registration: Promise<void> | undefined
+async function register(email: string, password: string, name: string) {
+  const { user } = await createUserWithEmailAndPassword(auth, email, password)
+  await updateProfile(user, { displayName: name })
+  await user.getIdToken(true)
+}
 function Auth({
   user,
   access,
@@ -116,8 +122,7 @@ function Auth({
     [busy, wait] = useState(false),
     [notice, say] = useState('')
   const create = mode === 'Crear cuenta',
-    reset = mode === 'Recuperar contraseña',
-    verify = user && !user.emailVerified
+    reset = mode === 'Recuperar contraseña'
   function switchTo(m: string) {
     set(m)
     say('')
@@ -129,19 +134,10 @@ function Auth({
     say('')
     try {
       if (user) {
-        if (verify) {
-          await user.reload()
-          if (!user.emailVerified) {
-            say('Todavía falta verificar tu correo.')
-            return
-          }
-          await user.getIdToken(true)
-        }
         await onLoad(code)
       } else if (create) {
-        const { user: u } = await createUserWithEmailAndPassword(auth, email.trim(), password)
-        await updateProfile(u, { displayName: name.trim() })
-        await sendEmailVerification(u)
+        registration = register(email.trim(), password, name.trim())
+        await registration
       } else if (reset) {
         await sendPasswordResetEmail(auth, email.trim())
         say('Si la cuenta existe, recibirás las instrucciones en tu correo.')
@@ -152,6 +148,7 @@ function Auth({
           'No se pudo completar. Comprueba la conexión y vuelve a intentar.',
       )
     } finally {
+      registration = undefined
       wait(false)
     }
   }
@@ -165,35 +162,10 @@ function Auth({
       </div>
       <div className="login-side">
         <form onSubmit={submit} className="stack">
-          <h2>
-            {user
-              ? verify
-                ? 'Verifica tu correo'
-                : access === 'setup'
-                  ? 'Abre tu espacio'
-                  : 'Tu acceso'
-              : mode}
-          </h2>
+          <h2>{user ? (access === 'setup' ? 'Abre tu espacio' : 'Tu acceso') : mode}</h2>
           {user ? (
             <>
-              {verify ? (
-                <>
-                  <p>
-                    Enviamos un enlace a <b>{user.email}</b>. Ábrelo y regresa aquí para continuar.
-                  </p>
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() =>
-                      sendEmailVerification(user)
-                        .then(() => say('Enlace enviado.'))
-                        .catch(() => say('Espera un momento e intenta otra vez.'))
-                    }
-                  >
-                    Reenviar enlace
-                  </button>
-                </>
-              ) : access === 'setup' ? (
+              {access === 'setup' ? (
                 <label>
                   Código de apertura
                   <input
@@ -267,15 +239,13 @@ function Auth({
               {notice}
             </div>
           )}
-          <button disabled={busy} className="primary">
-            {busy
+          <button disabled={busy || (!!user && !access)} className="primary">
+            {busy || (user && !access)
               ? 'Un momento…'
               : user
-                ? verify
-                  ? 'Ya verifiqué mi correo'
-                  : access === 'setup'
-                    ? 'Crear espacio'
-                    : 'Volver a intentar'
+                ? access === 'setup'
+                  ? 'Crear espacio'
+                  : 'Volver a intentar'
                 : create
                   ? 'Crear cuenta'
                   : reset
@@ -967,13 +937,16 @@ function App() {
     [access, info] = useState('')
   async function load(code?: string) {
     const u = auth.currentUser
-    if (!u?.emailVerified) return
+    if (!u) return
     try {
+      if (registration) await registration.catch(() => undefined)
+      if (auth.currentUser?.uid !== u.uid) return
       const data = await api(code ? { action: 'claim', code, op: uid() } : { action: 'read' })
       if (auth.currentUser?.uid !== u.uid) return
       if (data.setup) info('setup')
       else set(data)
     } catch (e) {
+      if (auth.currentUser?.uid !== u.uid) return
       if (code) alert(message(e))
       else info(message(e))
     }
@@ -984,8 +957,8 @@ function App() {
         setUser(u)
         set(undefined)
         info('')
-        if (u?.emailVerified) void load()
-        else if (!u) document.documentElement.dataset.theme = 'Sistema'
+        if (u) void load()
+        else document.documentElement.dataset.theme = 'Sistema'
       }),
     [],
   )

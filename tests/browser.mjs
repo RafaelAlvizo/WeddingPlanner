@@ -38,25 +38,6 @@ async function account(p, name) {
   await p.getByLabel('Correo', { exact: true }).fill(email)
   await p.getByLabel('Contraseña', { exact: true }).fill('Testing-1234')
   await btn('Crear cuenta', p)
-  await see('Verifica tu correo', p)
-  for (let i = 0; i < 30; i++) {
-    const codes = await (await fetch(auth + '/oobCodes')).json()
-    const code = codes.oobCodes.find((c) => c.email.toLowerCase() === email.toLowerCase())
-    if (code) {
-      const r = await fetch(
-        'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:update?key=demo-key',
-        {
-          method: 'POST',
-          body: JSON.stringify({ oobCode: code.oobCode }),
-          headers: { 'Content-Type': 'application/json' },
-        },
-      )
-      assert.equal(r.status, 200)
-      break
-    }
-    await p.waitForTimeout(250)
-  }
-  await btn('Ya verifiqué mi correo', p)
 }
 const fill = async (label, v) => page.getByLabel(label).first().fill(v)
 const dialog = page.locator('dialog[open]').last()
@@ -98,7 +79,18 @@ try {
   await deyi.goto(base)
   await account(deyi, 'Deyi')
   await see('$10,000', deyi)
-  console.log('Invite joined')
+  await deyi.reload()
+  await see('$10,000', deyi)
+  const third = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  third.setDefaultTimeout(15000)
+  await third.goto(base)
+  await account(third, 'OtraPersona')
+  await see('No tienes acceso. Pide una invitación para este correo.', third)
+  assert.equal(await third.getByText('$10,000').count(), 0)
+  await third.close()
+  const codes = await (await fetch(auth + '/oobCodes')).json()
+  assert.equal(codes.oobCodes.length, 0)
+  console.log('Dos cuentas sin verificación, sesión persistente y tercera cuenta rechazada')
   await quick('Gasto o pago')
   await dialog.getByRole('button', { name: /Ya pagué/ }).click()
   await fill('Importe pagado', '2000')

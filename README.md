@@ -6,11 +6,11 @@ Aplicación privada de planeación para dos personas. Incluye proyectos, finanza
 
 1. Importa este repositorio y selecciona la rama `main` y el directorio raíz. Usa el preajuste Vite, Node.js 24 y el comando `npm run build`. Se genera `dist` y la función de Node de `api/planner.ts`. La app necesita ambos.
 2. Antes de lanzar el despliegue agrega las variables del archivo local `.env.local` en **Environment Variables** para Production. Consulta la [guía de variables de Vercel](https://vercel.com/docs/environment-variables/managing-environment-variables). Evita copiar claves de producción a vistas previas de ramas sin revisar.
-3. Publica el proyecto. Abre el dominio HTTPS, pulsa **Crear cuenta**, verifica el correo y regresa a la aplicación. Introduce el valor de `SETUP_CODE` una sola vez. Solo se admite mientras el espacio no tiene propietario.
-4. Abre **Perfil → Ajustes → Invitar a otro usuario**. Escribe el correo y elige **Mi pareja · control total**. Al guardar se autoriza el correo. Puedes enviar el enlace con tu aplicación de correo o compartirlo desde el dispositivo. No hay envío automático de invitaciones. Firebase sí gestiona el correo de verificación y el restablecimiento de contraseña.
-5. La segunda persona debe crear su propia cuenta con el correo invitado y verificarlo. Si ya tiene cuenta, puede volver a entrar. No necesita el código. Para dar acceso a un proveedor elige un recurso concreto. La lista de asistentes no concede acceso.
+3. Publica el proyecto. Entra con correo y contraseña. Si instalas la app en un proyecto nuevo y vacío, la primera persona utiliza `SETUP_CODE` una sola vez. Las cuentas vinculadas entran directamente.
+4. Abre **Perfil → Ajustes → Invitar a otro usuario**. Escribe el correo y elige **Mi pareja · control total**. Al guardar se autoriza el correo. Puedes enviar el enlace con tu aplicación de correo o compartirlo desde el dispositivo. No hay envío automático de invitaciones. Firebase gestiona el restablecimiento de contraseña.
+5. La segunda persona debe crear su propia cuenta con el correo invitado. No se envía ni se pide un enlace de verificación. Si ya tiene cuenta, puede volver a entrar. No necesita el código. Para dar acceso a un proveedor elige un recurso concreto. La lista de asistentes no concede acceso. Revisa la dirección antes de guardarla. Sin verificación del buzón, la primera cuenta que coincida con esa dirección puede aceptar la invitación. El acceso queda vinculado a su UID.
 
-La app no incluye Firebase Hosting. El dominio original de Firebase gestiona los enlaces de verificación. Si personalizas las redirecciones agrega el dominio que utilizarás a los dominios autorizados de Authentication.
+La app no incluye Firebase Hosting. El dominio original de Firebase gestiona el restablecimiento de contraseña. Si personalizas las redirecciones agrega el dominio que utilizarás a los dominios autorizados de Authentication.
 
 ## Configuración
 
@@ -23,7 +23,7 @@ La app no incluye Firebase Hosting. El dominio original de Firebase gestiona los
 | `VITE_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Par de claves de Web Push para este entorno. |
 | `CRON_SECRET` | Autoriza el trabajo programado de avisos y limpieza. |
 
-Al instalar en otro entorno, habilita correo y contraseña en Firebase Authentication, Firestore nativo y Storage. Incluye las reglas de este repositorio. La API verifica el token y la identidad de cada solicitud. Solo el servidor lee y escribe los datos protegidos. La API usa el UID y el correo verificado, revisa permisos en cada descarga y confirma operaciones sobre el estado vigente. Realtime Database no interviene. El acceso limitado se revoca en la siguiente consulta, sin retirar las copias ya descargadas.
+Al instalar en otro entorno, habilita correo y contraseña en Firebase Authentication, Firestore nativo y Storage. Incluye las reglas de este repositorio. La API verifica el token y la identidad de cada solicitud. Solo el servidor lee y escribe los datos protegidos. La API usa el UID y el correo de la sesión de Firebase, revisa permisos en cada descarga y confirma operaciones sobre el estado vigente. Realtime Database no interviene. El acceso limitado se revoca en la siguiente consulta, sin retirar las copias ya descargadas.
 
 No publiques el archivo de entorno, respaldos, datos de prueba personales ni claves JSON. Para rotar la credencial, reemplázala en las variables y vuelve a desplegar antes de deshabilitar la anterior.
 

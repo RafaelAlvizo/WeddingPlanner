@@ -6,7 +6,7 @@ Se usaron Node 24, Chrome con Playwright y los emuladores de Firebase Authentica
 
 | Historia | Evidencia |
 | --- | --- |
-| US01 y US13 | Registro con correo verificado, apertura con código, invitación por correo y entrada de la segunda cuenta desde otro contexto de navegador. Se comprobaron en lógica de servidor denegación, acceso exclusivo al cronograma y revocación. |
+| US01 y US13 | Registro sin verificación del correo, apertura con código en un espacio nuevo, entrada de la segunda cuenta invitada y rechazo de la tercera desde otros contextos de navegador. Se comprobaron en lógica de servidor denegación, acceso exclusivo al cronograma y revocación. |
 | US02, US03 y US06 | Apertura de $35,000, aportación, transferencia, anticipo dividido, cancelación y reembolso. Saldo final de $36,000. Se verificaron el remanente del vencimiento, la conciliación por ubicaciones, el reenvío de la misma operación y el rechazo de un pago concurrente sin saldo. |
 | US04 y US05 | Creación de nota y carga de dos archivos en navegador. Se comprobaron conflictos de revisión y prevención de ciclos en carpetas. |
 | US07 y US11 | Distribución del 60%, aportaciones posteriores, consumo de una meta y tarifa con 80 confirmados, dos exentos y mínimo opcional. |
@@ -22,9 +22,9 @@ En Firebase real se verificó la configuración del proveedor de correo y contra
 
 ## Límites de esta versión
 
-- El alta por invitación usa una lista de correos verificados. Para avisar al destinatario se ofrece el envío desde su cliente de correo y el menú Compartir. La app no utiliza un proveedor de correo transaccional.
+- El alta por invitación usa una lista de correos permitidos y asocia la invitación al UID en el primer acceso. Para avisar al destinatario se ofrece el envío desde su cliente de correo y el menú Compartir. La app no utiliza un proveedor de correo transaccional.
 - El editor del plano permite coordenadas, capas, selección múltiple, contornos por puntos, calibración, iluminación y asignación por lista o silla. No incluye arrastre de personas desde una lista al lienzo, un catálogo de símbolos guardados ni renderizado de respaldo en servidor.
 - Las imágenes de una nota se muestran en sus adjuntos. La vista previa de HEIC depende del navegador. Los enlaces externos se guardan como enlaces sin extraer imágenes de otros sitios.
 - El servidor envía el conjunto autorizado al actualizar. La búsqueda y los filtros se resuelven en el dispositivo. Los límites de respuesta de la plataforma y la memoria del navegador condicionan el tamaño del historial y las exportaciones.
 - El trabajo de avisos es diario. La hora de una tarea se muestra en la agenda. No se garantiza entrega a una hora exacta.
-- Queda por probar el despliegue real de Vercel, el flujo de correo desde el dominio publicado, Safari en iPhone, los gestos físicos y los avisos instalados. La prueba de recuperación es aislada. La herramienta no importa en producción.
+- Queda por probar el despliegue real de Vercel, el restablecimiento de contraseña en el dominio publicado, Safari en iPhone, los gestos físicos y los avisos instalados. La prueba de recuperación es aislada. La herramienta no importa en producción.

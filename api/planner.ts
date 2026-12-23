@@ -7,11 +7,12 @@ import { createHash } from 'node:crypto'
 const env = process.env
 const digest = (x: string) => createHash('sha256').update(x).digest('hex')
 async function identity(req: IncomingMessage): Promise<Identity> {
-  const token = req.headers.authorization?.split(' ')[1] || ''
+  const token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1]
+  check(token, 'Vuelve a iniciar sesión.')
   const user = await services()
     .auth.verifyIdToken(token)
     .catch(() => null)
-  check(user?.email && user.email_verified, 'Verifica primero tu correo electrónico.')
+  check(user?.email, 'Vuelve a iniciar sesión.')
   if (!env.FIREBASE_AUTH_EMULATOR_HOST) {
     const r = await fetch(
       'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + env.VITE_FIREBASE_API_KEY,
@@ -25,7 +26,7 @@ async function identity(req: IncomingMessage): Promise<Identity> {
       current = data.users?.[0]
     check(
       r.ok &&
-        current?.emailVerified &&
+        current?.localId === user.uid &&
         current.email === user.email &&
         !current.disabled &&
         Number(current.validSince) <= user.auth_time,
@@ -177,7 +178,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       /^(No tienes|Verifica|Vuelve|Código|Solo |Sin |La |Las |Alguien|Ya |Selecciona|Distribuye|Saldo|Importe|Una |El |Escribe|Completa|Revisa|Invitado|Falta|Para |Vincula|No puedes|Proveedor|Método|Archivo|Total|Acción|Registro|Reembolso|Asignación|No hay|Fragmento|Solicitud)/.test(
         message,
       )
-    res.statusCode = known ? 403 : 500
+    res.statusCode = message === 'Vuelve a iniciar sesión.' ? 401 : known ? 403 : 500
     if (!known)
       console.error(
         'Error de API',

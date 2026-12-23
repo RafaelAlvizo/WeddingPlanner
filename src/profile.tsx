@@ -36,7 +36,7 @@ function Sharing() {
     sample = preview(s, access)
   const url = location.origin,
     invite =
-      'Te invité a nuestro espacio de Rafa y Deyi. Crea tu cuenta con este mismo correo y verifícalo para entrar. ' +
+      'Te invité a nuestro espacio de Rafa y Deyi. Regístrate o inicia sesión con este mismo correo para entrar. ' +
       url
   const member = s.access.find((a) => a.email === auth.currentUser?.email?.toLowerCase())
   return (
@@ -97,7 +97,8 @@ function Sharing() {
           Invitar por correo
         </button>
         <small>
-          El acceso se activa al verificar ese correo. Después de guardarlo podrás enviarle el enlace.
+          La cuenta que use ese correo recibirá acceso sin verificación. Revisa la dirección antes de
+          guardarla.
         </small>
       </form>
       {saved && (

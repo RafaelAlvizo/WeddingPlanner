@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "node node_modules/vite/bin/vite.js",
@@ -19,7 +19,7 @@
     "@fontsource-variable/playfair-display": "^5.3.1",
     "dompurify": "^3.5.2",
     "firebase": "^13.5.1",
-    "firebase-admin": "^14.7.0",
+    "firebase-admin": "14.7.0",
     "jspdf": "^4.2.1",
     "jszip": "^3.10.2",
     "lucide-react": "^1.96.0",
@@ -37,7 +37,12 @@
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",
     "tsx": "^4.23.16",
-    "typescript": "^7.1.2",
+    "typescript": "5.9.3",
     "vite": "^8.4.5"
+  },
+  "overrides": {
+    "firebase-admin": {
+      "jwks-rsa": "3.2.2"
+    }
   }
 }
